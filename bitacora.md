@@ -85,3 +85,19 @@
 - Móvil: fichas en lugar de tablas, filtros que no se salen de la pantalla.
 - `test/demo.mjs` acepta DEMO_REDES (volcado de cuentas y publicaciones) para ver Estadísticas con datos reales.
 - Pruebas: 106 bien. Probado en Chromium (escritorio 1360 y móvil 390) con los datos reales del 28-nov.
+
+## 28-nov-2026 (noche) · Piezas publicadas y calendario
+
+- Revisión de piezas contra lo publicado en Zernio (YouTube e Instagram; LinkedIn aún no trae publicaciones).
+  Pasan a «Publicado», con su fecha real, el enlace y las cifras (anotado en el historial de cada pieza):
+  - Vídeo 1 (La franquicia sale antes que tú) → YouTube 20-nov (estaba «Grabado», 10-dic).
+  - Vídeo 3 (Pacientes de ortodoncia sin descuentos) → YouTube 21-nov (estaba «Editado», 7-ene).
+  - Vídeo 2 (¿Cuánto cuesta?) → YouTube 24-nov (estaba «Grabado», 17-dic).
+  - Reel 3 (¿Te operarías con él?) → Instagram 26-nov (estaba «Guion», 11-ene).
+  - «Si tu clínica cerrara mañana» → enlace y cifras del reel del 28-nov (ya estaba publicado).
+  Para distinguir vídeo largo de Short se comprobó en YouTube: /shorts/ redirige en los largos.
+- Sin pieza en Contenidos: 9 Shorts de YouTube (20-28 nov) y 2 reels de Instagram (22 y 25-nov). LinkedIn: las 8
+  piezas pasadas ya estaban publicadas; las 4 programadas son de dic-ene.
+- Calendario: lo publicado sale con ✓ en verde y su cifra (vistas o impresiones); lo que tiene fecha pasada sin estar
+  publicado sale con «¿Salió?» en rojo discontinuo. Leyenda actualizada.
+- Pruebas: 106 bien. Probado en Chromium (escritorio y móvil) con los datos reales.

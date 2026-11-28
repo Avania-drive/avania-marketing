@@ -332,3 +332,14 @@ table.stat td.heat { background: hsl(var(--h) 72% 46% / .17); color: hsl(var(--h
   .stats { min-width: 0; max-width: 100%; overflow-x: hidden; }
   .heatlegend { margin: 0 0 8px; } .statcard > .row > .heatlegend { flex-basis: 100%; margin: 2px 0 0; }
 }
+
+/* Calendario: publicado (✓ verde) y fecha pasada sin marcar (¿Salió?) */
+.ev.done { --ok-c: #12805c; background: color-mix(in srgb, var(--ok-c) 13%, var(--panel)); border-left-color: var(--ok-c); }
+.ev.done:hover { background: color-mix(in srgb, var(--ok-c) 22%, var(--panel)); }
+.ev.done .okmark { color: var(--ok-c); font-weight: 800; }
+.ev.done .evm { color: var(--ok-c); font-weight: 600; }
+.ev.overdue { --ov: #c4320a; background: color-mix(in srgb, var(--ov) 8%, var(--panel)); border: 1px dashed color-mix(in srgb, var(--ov) 60%, transparent); border-left: 3px solid var(--ov); }
+.ev.overdue b { color: var(--ov); }
+.callegend i.donekey { background: #12805c; } .callegend i.overkey { background: transparent; border: 1px dashed #c4320a; }
+:root[data-theme="dark"] .ev.done { --ok-c: #4ccf9b; } :root[data-theme="dark"] .ev.overdue { --ov: #ff8a65; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ev.done { --ok-c: #4ccf9b; } :root:not([data-theme="light"]) .ev.overdue { --ov: #ff8a65; } }

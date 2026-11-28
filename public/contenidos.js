@@ -143,7 +143,21 @@ function board() {
 
 // ───────── Calendario ─────────
 // Publicaciones: color del formato. Tareas: color según lo urgentes que son.
-const ev = (p, cls = '') => el('button', { type: 'button', class: `ev pub ${cls}`, style: `--c:${col(p.format)}`, title: `Se publica · ${p.format || ''} · ${p.status} · ${p.title}`, onclick: () => openPiece(p) }, el('b', {}, 'Sale'), ' ', p.title);
+// Publicada: ✓ en verde con su cifra principal. Fecha pasada sin marcar como publicada: «¿Salió?».
+const PUBLICADA = (p) => ['Publicado', 'Revisado'].includes(p.status);
+const NUMF = new Intl.NumberFormat('es-ES');
+const cifra = (p) => (p.views != null ? `${NUMF.format(p.views)} vistas` : p.impressions != null ? `${NUMF.format(p.impressions)} impr.` : '');
+const ev = (p, cls = '') => {
+  if (PUBLICADA(p)) {
+    const c = cifra(p);
+    return el('button', { type: 'button', class: `ev pub done ${cls}`, style: `--c:${col(p.format)}`, title: `Publicado · ${p.format || ''} · ${p.title}${c ? ` · ${c}` : ''}${p.result ? ` · ${p.result}` : ''}`, onclick: () => openPiece(p) },
+      el('b', { class: 'okmark' }, '✓'), ' ', p.title, c ? el('span', { class: 'evm' }, ` · ${c}`) : '');
+  }
+  if (p.publish_on && p.publish_on < today()) {
+    return el('button', { type: 'button', class: `ev pub overdue ${cls}`, style: `--c:${col(p.format)}`, title: `La fecha ya pasó y la pieza sigue en «${p.status}». Si salió, márcala como publicada. · ${p.title}`, onclick: () => openPiece(p) }, el('b', {}, '¿Salió?'), ' ', p.title);
+  }
+  return el('button', { type: 'button', class: `ev pub ${cls}`, style: `--c:${col(p.format)}`, title: `Se publica · ${p.format || ''} · ${p.status} · ${p.title}`, onclick: () => openPiece(p) }, el('b', {}, 'Sale'), ' ', p.title);
+};
 const evTask = (p, cls = '') => {
   const u = urgency(p.task_on);
   return el('button', { type: 'button', class: `ev task-ev u-${u} ${cls}`, title: `Tarea (${URG[u]}) · ${p.my_task} · ${p.title}`, onclick: () => openPiece(p) },
@@ -170,7 +184,7 @@ function calendar() {
     el('button', { type: 'button', class: (st.calVer || 'todo') === k ? 'on' : '', 'aria-pressed': String((st.calVer || 'todo') === k), onclick: () => { st.calVer = k; saveFilters(); draw(); } }, t)));
   const key = el('div', { class: 'legend callegend' },
     showTask ? Object.entries(URG).map(([k, t]) => el('span', {}, el('i', { class: `u-${k}` }), `Tarea ${t}`)) : '',
-    showPub ? el('span', {}, el('i', { class: 'pubkey' }), 'Se publica (color del formato)') : '');
+    showPub ? [el('span', {}, el('i', { class: 'pubkey' }), 'Se publica (color del formato)'), el('span', {}, el('i', { class: 'donekey' }), 'Publicado'), el('span', {}, el('i', { class: 'overkey' }), '¿Salió? (fecha pasada sin marcar)')] : '');
   return el('div', {},
     el('div', { class: 'calhead' }, el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Mes anterior', onclick: () => go(-1) }, '←'),
       el('h2', {}, (([m0, ...r]) => m0.toUpperCase() + r.join(''))(first.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }))),
