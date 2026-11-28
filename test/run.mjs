@@ -24,6 +24,14 @@ globalThis.fetch = async (url, opts = {}) => {
     if (/\/pages$/.test(url)) return new Response(JSON.stringify({ id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', last_edited_time: '2026-11-28T11:00:00.000Z' }), { status: 200 });
     return new Response('{}', { status: 404 });
   }
+  if (String(url).startsWith('https://zernio.com')) {
+    const auth = opts.headers?.Authorization || '';
+    if (auth !== 'Bearer sk_prueba_0123456789abcdefghij') return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+    if (url.endsWith('/profiles')) return new Response(JSON.stringify({ profiles: [{ _id: 'p1', name: 'Avania Marketing' }] }), { status: 200 });
+    if (url.endsWith('/accounts')) return new Response(JSON.stringify({ accounts: [{ _id: 'a1', platform: 'linkedin', displayName: 'AVANIA' }, { _id: 'a2', platform: 'youtube', displayName: 'Avania Clinical' }, { _id: 'a3', platform: 'whatsapp', displayName: 'no cuenta' }] }), { status: 200 });
+    if (url.includes('/analytics')) return new Response(JSON.stringify({ error: 'analytics_addon_required' }), { status: 402 });
+    return new Response('{}', { status: 404 });
+  }
   return realFetch(url, opts);
 };
 
@@ -171,6 +179,20 @@ ok('lo que ya no está en Notion se archiva', j.piezas.length === 2, String(j.pi
 r = await ana.call('PATCH', `/api/contenidos/piezas/${j.piezas[0].id}`, { my_task: 'Probar la subida' });
 ok('un cambio se sube al momento', r.j.notion?.ok === true && !r.j.pieza.notion_pending);
 ok('la subida lleva solo el campo cambiado', Object.keys(notionCalls.at(-1).body.properties).join() === 'Mi tarea');
+
+console.log('Zernio (simulado)');
+ok('un miembro no ve los ajustes de Zernio', (await ana.call('GET', '/api/ajustes/zernio')).s === 403);
+ok('sin conectar', (await sup.call('GET', '/api/ajustes/zernio')).j.zernio?.has_token === false);
+ok('clave con mala pinta → 400', (await sup.call('PUT', '/api/ajustes/zernio', { token: 'ntn_otra' })).s === 400);
+ok('clave que Zernio no acepta → 400', (await sup.call('PUT', '/api/ajustes/zernio', { token: 'sk_mala_0123456789abcdefghij' })).s === 200 && (await sup.call('POST', '/api/ajustes/zernio/probar')).s === 400);
+let z = await sup.call('PUT', '/api/ajustes/zernio', { token: 'sk_prueba_0123456789abcdefghij' });
+ok('guarda la clave sin enseñarla', z.j.zernio?.has_token === true && !JSON.stringify(z.j).includes('sk_prueba'));
+ok('cifrada en settings', !(await q("select secret from settings where key = 'zernio'")).rows[0].secret.includes('sk_prueba'));
+z = await sup.call('POST', '/api/ajustes/zernio/probar');
+ok('lista LinkedIn y YouTube (no WhatsApp)', z.j.cuentas?.map((c) => c.plataforma).join() === 'LinkedIn,YouTube', JSON.stringify(z.j));
+ok('detecta plan sin estadísticas (402)', z.j.estadisticas === false);
+ok('guarda la última comprobación', (await sup.call('GET', '/api/ajustes/zernio')).j.zernio.last_test?.perfiles?.[0] === 'Avania Marketing');
+ok('desconectar', (await sup.call('PUT', '/api/ajustes/zernio', { token: '' })).j.zernio.has_token === false);
 
 console.log('Paso a/desde Notion');
 const props = toNotionProps({ title: 'Hola', status: 'Guion', publish_on: '2026-12-01', retention: 0.4, copy: 'x'.repeat(4000) });

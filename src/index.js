@@ -10,6 +10,7 @@ import { COOKIE, parseCookies, createSession, clearCookie, loadSession, requireU
 import { ESTADOS, FORMATOS, RESULTADOS, FIELDS, METRICS, EXTRA_METRICS, cleanPiece, isUuid } from './pieces.js';
 import { notionConfig, publicConfig, saveNotionConfig, testNotion, pushPiece, syncNotion } from './notion.js';
 import { optionsOf, KINDS } from './options.js';
+import { zernioConfig, publicZernio, saveZernioConfig, testZernio } from './zernio.js';
 import { agenda } from './agenda.js';
 import { resumenConfig, saveResumenConfig, sendResumen, buildResumen, tickResumen } from './resumen.js';
 
@@ -211,6 +212,14 @@ app.put('/api/ajustes/notion', ...admins, wrap(async (req, res) => {
   res.json({ notion: publicConfig(await notionConfig()) });
 }));
 app.post('/api/ajustes/notion/probar', ...admins, wrap(async (_req, res) => res.json(await testNotion())));
+
+// Zernio (estadísticas de LinkedIn, YouTube e Instagram)
+app.get('/api/ajustes/zernio', ...admins, wrap(async (_req, res) => res.json({ zernio: publicZernio(await zernioConfig()) })));
+app.put('/api/ajustes/zernio', ...admins, wrap(async (req, res) => {
+  await saveZernioConfig({ token: req.body.token });
+  res.json({ zernio: publicZernio(await zernioConfig()) });
+}));
+app.post('/api/ajustes/zernio/probar', ...admins, wrap(async (_req, res) => res.json(await testZernio())));
 
 // Correo de cada mañana
 app.get('/api/ajustes/resumen', ...admins, wrap(async (_req, res) => {

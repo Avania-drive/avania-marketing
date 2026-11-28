@@ -39,3 +39,13 @@
   tiene tareas pendientes y la próxima es el 2-dic.
 - Notion: la integración «Conectar Avania Marketing» da 404 porque la base no está compartida con ella.
 - Pruebas: 78 bien. Probado en Chromium (escritorio, móvil y oscuro). Migraciones 002 y 003 aplicadas; reiniciado.
+
+## 28-nov-2026 (noche) · Ajustes → Zernio
+
+- Nueva tarjeta «Zernio» en Ajustes (solo administración) para pegar la clave de API (`sk_…`). Se guarda cifrada en
+  `settings` (clave `zernio`), nunca en el `.env`; no se vuelve a enseñar. Botones «Guardar y comprobar» y «Desconectar».
+- Al comprobar (`src/zernio.js`, `POST /api/ajustes/zernio/probar`): perfiles que ve la clave, cuentas de LinkedIn,
+  YouTube e Instagram conectadas y si el plan incluye estadísticas (Zernio responde 402 si falta el extra «Analytics»).
+  Avisa si la clave ve más de un perfil (debe ser una limitada al perfil «Avania Marketing», de solo lectura).
+- Todavía no lee estadísticas: eso va en el siguiente paso, cuando estén conectadas las cuentas.
+- Pruebas: 88 bien (Zernio simulado, sin salir a internet). Probado en Chromium, escritorio 1360 y móvil 390.

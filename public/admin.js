@@ -120,9 +120,59 @@ async function resumenCard() {
   return box;
 }
 
+// Zernio: estadísticas automáticas de LinkedIn, YouTube e Instagram.
+async function zernioCard() {
+  const box = el('div');
+  const draw = async () => {
+    const { zernio: z } = await api('GET', '/api/ajustes/zernio');
+    const token = el('input', { id: 'zr-token', type: 'password', autocomplete: 'off', placeholder: z.has_token ? 'Guardada (escribe otra para cambiarla)' : 'sk_…' });
+    const msg = el('div', { class: 'saved', role: 'status' });
+    const t = z.last_test;
+    const probar = async () => {
+      msg.className = 'saved'; msg.textContent = 'Comprobando con Zernio…';
+      try { await api('POST', '/api/ajustes/zernio/probar'); msg.className = 'saved ok'; msg.textContent = 'Comprobado.'; setTimeout(draw, 900); }
+      catch (er) { msg.className = 'saved bad'; msg.textContent = er.message; }
+    };
+    const save = async (e) => {
+      e.preventDefault();
+      if (!token.value.trim()) { if (z.has_token) return probar(); msg.className = 'saved bad'; msg.textContent = 'Pega la clave de Zernio.'; return; }
+      msg.className = 'saved'; msg.textContent = 'Guardando…';
+      try { await api('PUT', '/api/ajustes/zernio', { token: token.value.trim() }); token.value = ''; await probar(); }
+      catch (er) { msg.className = 'saved bad'; msg.textContent = er.message; }
+    };
+    const estado = !z.has_token ? el('span', { class: 'pill warn' }, 'Sin conectar')
+      : !t ? el('span', { class: 'pill warn' }, 'Sin comprobar')
+      : t.estadisticas === false ? el('span', { class: 'pill bad' }, 'Plan sin estadísticas')
+      : el('span', { class: 'pill' }, 'Conectado');
+    const resultado = t ? el('div', { class: 'zr-result' },
+      el('p', { class: 'muted' }, `Comprobado el ${new Date(t.at).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })}.`),
+      t.perfiles.length > 1 ? el('p', { class: 'intro warn' }, el('b', {}, 'Esta clave ve varios perfiles de Zernio'), ` (${t.perfiles.join(', ')}). Crea una limitada solo al perfil «Avania Marketing» para no mezclar con los clientes de Avania Setex.`) : '',
+      t.estadisticas === false ? el('p', { class: 'intro warn' }, el('b', {}, 'Tu plan de Zernio no incluye estadísticas.'), ' Hay que añadir el extra «Analytics» o pasar a un plan por uso.') : '',
+      el('h3', {}, 'Cuentas conectadas'),
+      t.cuentas.length
+        ? el('ul', { class: 'optlist' }, t.cuentas.map((c) => el('li', {}, el('span', { class: 'pill' }, c.plataforma), el('span', { class: 'grow' }, c.nombre))))
+        : el('p', { class: 'muted' }, 'Todavía no hay ningún LinkedIn, YouTube ni Instagram conectado en ese perfil de Zernio.')) : '';
+    box.replaceChildren(el('form', { class: 'card settings', onsubmit: save },
+      el('div', { class: 'row' }, el('h2', { class: 'grow', style: 'margin:0' }, 'Zernio'), estado),
+      el('p', { class: 'muted' }, 'Con Zernio conectado, Estadísticas traerá sola las visualizaciones, interacciones y seguidores de LinkedIn, YouTube e Instagram. De momento solo se guarda y se comprueba la clave; la lectura automática llega después.'),
+      el('ol', { class: 'steps muted' },
+        el('li', {}, 'En Zernio, crea un perfil «Avania Marketing» y conecta en él el LinkedIn y los canales de YouTube.'),
+        el('li', {}, 'En API keys → Create API key: limítala a ese perfil y déjala de solo lectura. Copia la clave (empieza por sk_).'),
+        el('li', {}, 'Pégala aquí y guarda. Se guarda cifrada y no se vuelve a enseñar.')),
+      el('label', { for: 'zr-token' }, 'Clave de API de Zernio'), token,
+      resultado, msg,
+      el('div', { class: 'row end' },
+        z.has_token ? el('button', { type: 'button', class: 'btn ghost danger', onclick: async () => { if (!(await askConfirm({ title: 'Desconectar Zernio', text: 'Se borra la clave guardada. Las estadísticas ya anotadas se quedan.', ok: 'Desconectar', danger: true }))) return; await api('PUT', '/api/ajustes/zernio', { token: '' }); draw(); } }, 'Desconectar') : '',
+        el('button', { class: 'btn' }, 'Guardar y comprobar'))));
+  };
+  await draw();
+  return box;
+}
+
 export async function ajustesView() {
   const resumen = await resumenCard();
   const opts = await opcionesCard();
+  const zernio = await zernioCard();
   const box = el('div');
   const draw = async () => {
     const { notion } = await api('GET', '/api/ajustes/notion');
@@ -156,5 +206,5 @@ export async function ajustesView() {
         el('button', { class: 'btn' }, 'Guardar y probar'))));
   };
   await draw();
-  return [el('div', { class: 'pagehead' }, el('h1', {}, 'Ajustes')), resumen, opts, box];
+  return [el('div', { class: 'pagehead' }, el('h1', {}, 'Ajustes')), resumen, opts, box, zernio];
 }

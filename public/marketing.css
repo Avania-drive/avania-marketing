@@ -266,3 +266,11 @@ code.temp { font-size: 17px; padding: 10px 12px; background: var(--bg); border: 
   td.acts { text-align: left; } td.acts .btn { margin: 4px 6px 0 0; }
   .pagehead > .row { width: 100%; } .pagehead > .row .btn { flex: 1; }
 }
+
+/* Ajustes → Zernio */
+.zr-result { margin-top: 12px; }
+.zr-result h3 { margin: 12px 0 6px; font-size: 14px; }
+.zr-result .optlist li { gap: 10px; }
+.intro.warn { border-color: #fedf89; background: #fffaeb; color: #93370d; margin: 8px 0; }
+:root[data-theme="dark"] .intro.warn { background: #3a2a06; border-color: #6b4a0c; color: #fec84b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .intro.warn { background: #3a2a06; border-color: #6b4a0c; color: #fec84b; } }
