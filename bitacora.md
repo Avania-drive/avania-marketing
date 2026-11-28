@@ -70,7 +70,7 @@
   «Pascual Vila | Marketing para Clínicas Dentales» suma a «YouTube Avania Clinical». Decisión de Pascual.
 - LinkedIn y YouTube no dan histórico de seguidores: cada lectura guarda ahora la cifra del día para ir haciendo la serie.
 
-## 29-nov-2026 · Estadísticas ordenadas y con colores
+## 28-nov-2026 (noche) · Estadísticas ordenadas y con colores
 
 - Pantalla rehecha (la anterior mezclaba dos bloques de cifras que no cuadraban: Redes con datos y piezas a 0).
   Arriba: periodo (30 días, 90 días, este año, todo) y canal (botones; solo los canales con algo que enseñar).
