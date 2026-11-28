@@ -63,3 +63,9 @@
   o vistas, interacciones, mejor publicación) y las 10 publicaciones con más interacción del periodo.
 - Ajustes → Zernio: tabla «Qué cuentas se leen» con canal y interruptor por cuenta.
 - Pruebas: 106 bien. Probado en Chromium (escritorio 1360 y móvil 390).
+
+## 28-nov-2026 (noche) · Canales de las redes
+
+- Canal nuevo «LinkedIn Pascual Vila» (perfil personal); la página de AVANIA sigue en «LinkedIn». El YouTube
+  «Pascual Vila | Marketing para Clínicas Dentales» suma a «YouTube Avania Clinical». Decisión de Pascual.
+- LinkedIn y YouTube no dan histórico de seguidores: cada lectura guarda ahora la cifra del día para ir haciendo la serie.

@@ -127,6 +127,11 @@ export async function syncZernio() {
                  on conflict (account_id, on_date) do update set followers = excluded.followers`, [a.id, String(x.date).slice(0, 10), Number(x.followers)]);
       }
       const ahora = f.accounts?.[0]?.currentFollowers ?? serie.at(-1)?.followers ?? null;
+      // Si la red no da histórico (LinkedIn, YouTube), se guarda al menos la cifra de hoy para ir haciendo la serie.
+      if (ahora != null) {
+        await q(`insert into social_followers (account_id, on_date, followers) values ($1, current_date, $2)
+                 on conflict (account_id, on_date) do update set followers = excluded.followers`, [a.id, Number(ahora)]);
+      }
       const hace30 = [...serie].reverse().find((x) => String(x.date).slice(0, 10) <= isoDay(Date.now() - 30 * DAY));
       await q('update social_accounts set followers = $2, followers_growth = $3, synced_at = now() where id = $1',
         [a.id, ahora, ahora != null && hace30 ? Number(ahora) - Number(hace30.followers) : null]);
