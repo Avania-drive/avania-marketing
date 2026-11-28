@@ -14,4 +14,7 @@
 - Traefik: `marketing.yml` pasa de 127.0.0.1:8081 (vacío, daba 502) a 127.0.0.1:3005.
 - `/root/avania-brand/sync.sh` copia también aquí (y apuntaba a `avania-setter-cloud`, que ya no existe: ahora `avania-setex`).
 - Pruebas: 41 bien. Probado en Chromium (escritorio 1360, móvil 390 y oscuro) con `test/demo.mjs`.
-- Pendiente: que Pascual ejecute `scripts/preparar.sh`, conectar Notion en Ajustes y crear el repo en GitHub.
+- GitHub: el repo antiguo `Avania-Marketing` era la web avania.es (se publica en Vercel). Se renombró a `Avania-Web`
+  y el proyecto está en un `Avania-Marketing` nuevo y privado, con su propia clave de despliegue. Copia del repo de la
+  web en `/root/backups/avania-marketing-lovable-repo.git`.
+- Pendiente: que Pascual ejecute `scripts/preparar.sh` y conectar Notion en Ajustes.
