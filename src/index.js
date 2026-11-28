@@ -1,0 +1,197 @@
+// Avania Marketing (marketing.goavania.com): panel con las aplicaciones de marketing. La primera, Contenidos.
+import 'dotenv/config';
+import express from 'express';
+import compression from 'compression';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { q } from './db.js';
+import { hashPassword, verifyPassword, randomToken, sha256 } from './crypto.js';
+import { COOKIE, parseCookies, createSession, clearCookie, loadSession, requireUser, requireReady, requireRole, publicUser, tooMany } from './auth.js';
+import { ESTADOS, FORMATOS, CANALES, SERIES, RESULTADOS, FIELDS, cleanPiece, isUuid } from './pieces.js';
+import { notionConfig, publicConfig, saveNotionConfig, testNotion, pushPiece, syncNotion } from './notion.js';
+
+export const app = express();
+const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+const ip = (req) => req.ip || 'x';
+const fail = (status, error) => Object.assign(new Error(error), { status });
+
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(compression());
+app.use(express.json({ limit: '300kb' }));
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+  // Las escrituras solo se aceptan como JSON (junto con SameSite=Strict, frena el CSRF).
+  if (req.method !== 'GET' && req.path.startsWith('/api/') && !req.is('application/json') && Number(req.headers['content-length'] || 0) > 0) return res.status(415).json({ error: 'Solo JSON' });
+  next();
+});
+app.use(loadSession);
+
+const staff = [requireUser, requireReady];
+const admins = [...staff, requireRole('super_admin', 'admin')];
+
+// ───────── Salud ─────────
+app.get('/api/health', wrap(async (_req, res) => { await q('select 1'); res.json({ ok: true }); }));
+
+// ───────── Sesión y cuenta ─────────
+app.post('/api/login', wrap(async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  if (tooMany(`login:${ip(req)}:${email}`)) return res.status(429).json({ error: 'Demasiados intentos. Espera unos minutos.' });
+  const u = (await q('select * from team_users where email = $1 and active', [email])).rows[0];
+  // Se verifica siempre algo para no delatar por el tiempo de respuesta si el correo existe.
+  const ok = u ? verifyPassword(String(req.body.password || ''), u.password_hash) : (verifyPassword('x', 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$AAAA'), false);
+  if (!ok) return res.status(401).json({ error: 'Correo o contraseña incorrectos' });
+  await createSession(req, res, u.id);
+  res.json({ user: publicUser(u) });
+}));
+app.post('/api/logout', wrap(async (req, res) => {
+  const t = parseCookies(req)[COOKIE];
+  if (t) await q('delete from sessions where token_hash = $1', [sha256(t)]);
+  clearCookie(res);
+  res.json({ ok: true });
+}));
+app.get('/api/me', requireUser, (req, res) => res.json({ user: publicUser(req.user) }));
+app.post('/api/password', requireUser, wrap(async (req, res) => {
+  const { current, next } = req.body;
+  if (!verifyPassword(String(current || ''), req.user.password_hash)) throw fail(400, 'La contraseña actual no es correcta');
+  if (String(next || '').length < 12) throw fail(400, 'La nueva contraseña debe tener al menos 12 caracteres');
+  await q('update team_users set password_hash = $1, must_change_password = false where id = $2', [hashPassword(next), req.user.id]);
+  await q('delete from sessions where user_id = $1 and id <> $2', [req.user.id, req.session.id]);
+  res.json({ ok: true });
+}));
+app.put('/api/me/prefs', ...staff, wrap(async (req, res) => {
+  const p = { ...(req.user.prefs || {}) };
+  if ('theme' in req.body) p.theme = ['light', 'dark'].includes(req.body.theme) ? req.body.theme : undefined;
+  if ('accent' in req.body) p.accent = /^#[0-9a-f]{6}$/i.test(req.body.accent || '') ? req.body.accent : undefined;
+  if (typeof req.body.name === 'string' && req.body.name.trim()) await q('update team_users set name = $1 where id = $2', [req.body.name.trim().slice(0, 120), req.user.id]);
+  const clean = JSON.parse(JSON.stringify(p));
+  await q('update team_users set prefs = $1 where id = $2', [clean, req.user.id]);
+  res.json({ prefs: clean });
+}));
+
+// ───────── Aplicaciones del panel ─────────
+app.get('/api/apps', ...staff, wrap(async (_req, res) => {
+  res.json({ apps: (await q('select slug, name, description from apps where active order by position, name')).rows });
+}));
+
+// ───────── Contenidos ─────────
+const PIECE_COLS = `p.id, p.notion_id, p.title, p.status, p.format, p.channel, p.series, p.publish_on, p.my_task, p.task_on, p.published_url, p.drive_url,
+  p.copy, p.result, p.views, p.interactions, p.contacts, p.retention, p.result_notes, p.parent_id, p.notion_pending, p.updated_at`;
+const getPiece = async (id) => (await q(`select ${PIECE_COLS} from pieces p where p.id = $1 and not p.archived`, [id])).rows[0];
+const log = (pieceId, userId, what) => q('insert into piece_log (piece_id, user_id, what) values ($1,$2,$3)', [pieceId, userId, what]);
+const LABEL = { title: 'título', status: 'estado', format: 'formato', channel: 'canal', series: 'serie', publish_on: 'fecha de publicación', my_task: 'tarea', task_on: 'fecha de la tarea', published_url: 'enlace publicado', drive_url: 'archivo', copy: 'copy', result: 'resultado', views: 'vistas', interactions: 'interacciones', contacts: 'contactos', retention: 'retención', result_notes: 'notas de resultado', parent_id: 'pieza madre' };
+
+app.get('/api/contenidos/meta', ...staff, wrap(async (_req, res) => {
+  res.json({ estados: ESTADOS, formatos: FORMATOS, canales: CANALES, series: SERIES, resultados: RESULTADOS, notion: publicConfig(await notionConfig()) });
+}));
+app.get('/api/contenidos/piezas', ...staff, wrap(async (_req, res) => {
+  res.json({ piezas: (await q(`select ${PIECE_COLS} from pieces p where not p.archived order by p.publish_on nulls last, p.title`)).rows });
+}));
+app.post('/api/contenidos/piezas', ...staff, wrap(async (req, res) => {
+  const v = cleanPiece(req.body, { partial: false });
+  if (v.parent_id && !(await getPiece(v.parent_id))) throw fail(400, 'La pieza madre no existe');
+  const cols = FIELDS;
+  // Queda «pendiente de subir» hasta que Notion la acepte (si Notion no está conectado, se sube al conectarlo).
+  const r = await q(`insert into pieces (${cols.join(', ')}, notion_pending) values (${cols.map((_, i) => `$${i + 1}`).join(', ')}, true) returning id`, cols.map((c) => v[c] ?? null));
+  const id = r.rows[0].id;
+  await log(id, req.user.id, 'Creó la pieza');
+  const notion = await pushPiece(id);
+  res.status(201).json({ pieza: await getPiece(id), notion });
+}));
+app.patch('/api/contenidos/piezas/:id', ...staff, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) throw fail(404, 'No encontrada');
+  const cur = await getPiece(req.params.id);
+  if (!cur) throw fail(404, 'No encontrada');
+  const v = cleanPiece(req.body);
+  if (v.parent_id === cur.id) throw fail(400, 'Una pieza no puede salir de sí misma');
+  if (v.parent_id && !(await getPiece(v.parent_id))) throw fail(400, 'La pieza madre no existe');
+  const keys = Object.keys(v).filter((k) => String(v[k] ?? '') !== String(cur[k] ?? ''));
+  if (!keys.length) return res.json({ pieza: cur, notion: { skipped: true } });
+  await q(`update pieces set ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now(), notion_pending = notion_id is not null or notion_pending where id = $1`, [cur.id, ...keys.map((k) => v[k])]);
+  await log(cur.id, req.user.id, keys.includes('status') ? `Estado: ${cur.status} → ${v.status}` : `Cambió ${keys.map((k) => LABEL[k]).join(', ')}`);
+  const notion = await pushPiece(cur.id, keys);
+  res.json({ pieza: await getPiece(cur.id), notion });
+}));
+app.delete('/api/contenidos/piezas/:id', ...staff, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) throw fail(404, 'No encontrada');
+  const r = await q('update pieces set archived = true, updated_at = now(), notion_pending = notion_id is not null where id = $1 and not archived returning id', [req.params.id]);
+  if (!r.rowCount) throw fail(404, 'No encontrada');
+  await q('update pieces set parent_id = null where parent_id = $1', [req.params.id]);
+  await log(req.params.id, req.user.id, 'Archivó la pieza');
+  res.json({ ok: true, notion: await pushPiece(req.params.id) });
+}));
+app.get('/api/contenidos/piezas/:id/historial', ...staff, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) throw fail(404, 'No encontrada');
+  res.json({ historial: (await q(`select l.what, l.at, coalesce(nullif(u.name, ''), u.email, 'Notion') who from piece_log l left join team_users u on u.id = l.user_id
+                                   where l.piece_id = $1 order by l.at desc limit 50`, [req.params.id])).rows });
+}));
+app.post('/api/contenidos/notion/sincronizar', ...staff, wrap(async (_req, res) => {
+  res.json({ resultado: await syncNotion(), notion: publicConfig(await notionConfig()) });
+}));
+
+// ───────── Ajustes (solo administración) ─────────
+app.get('/api/ajustes/notion', ...admins, wrap(async (_req, res) => res.json({ notion: publicConfig(await notionConfig()) })));
+app.put('/api/ajustes/notion', ...admins, wrap(async (req, res) => {
+  await saveNotionConfig({ token: req.body.token, data_source_id: req.body.data_source_id });
+  res.json({ notion: publicConfig(await notionConfig()) });
+}));
+app.post('/api/ajustes/notion/probar', ...admins, wrap(async (_req, res) => res.json(await testNotion())));
+
+// ───────── Usuarios del equipo (solo administración) ─────────
+const ROLES = ['super_admin', 'admin', 'member'];
+app.get('/api/usuarios', ...admins, wrap(async (_req, res) => {
+  res.json({ usuarios: (await q('select id, email, name, role, active, must_change_password, created_at from team_users order by active desc, coalesce(nullif(name, \'\'), email)')).rows });
+}));
+app.post('/api/usuarios', ...admins, wrap(async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw fail(400, 'Correo no válido');
+  const role = ROLES.includes(req.body.role) ? req.body.role : 'member';
+  if (role === 'super_admin' && req.user.role !== 'super_admin') throw fail(403, 'Solo un superadministrador puede crear otro');
+  if ((await q('select 1 from team_users where email = $1', [email])).rowCount) throw fail(409, 'Ya hay un usuario con ese correo');
+  const temp = randomToken(9);
+  await q('insert into team_users (email, name, role, password_hash) values ($1,$2,$3,$4)', [email, String(req.body.name || '').trim().slice(0, 120), role, hashPassword(temp)]);
+  res.status(201).json({ temporal: temp });
+}));
+app.patch('/api/usuarios/:id', ...admins, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) throw fail(404, 'No encontrado');
+  const u = (await q('select * from team_users where id = $1', [req.params.id])).rows[0];
+  if (!u) throw fail(404, 'No encontrado');
+  if (u.role === 'super_admin' && req.user.role !== 'super_admin') throw fail(403, 'No puedes cambiar a un superadministrador');
+  if (u.id === req.user.id && ('active' in req.body || 'role' in req.body)) throw fail(400, 'No puedes cambiar tu propio rol ni desactivarte');
+  let temporal;
+  if ('role' in req.body) {
+    if (!ROLES.includes(req.body.role)) throw fail(400, 'Rol no válido');
+    if (req.body.role === 'super_admin' && req.user.role !== 'super_admin') throw fail(403, 'Solo un superadministrador puede dar ese rol');
+    await q('update team_users set role = $1 where id = $2', [req.body.role, u.id]);
+  }
+  if ('active' in req.body) { await q('update team_users set active = $1 where id = $2', [Boolean(req.body.active), u.id]); if (!req.body.active) await q('delete from sessions where user_id = $1', [u.id]); }
+  if (req.body.reset_password) {
+    temporal = randomToken(9);
+    await q('update team_users set password_hash = $1, must_change_password = true where id = $2', [hashPassword(temporal), u.id]);
+    await q('delete from sessions where user_id = $1', [u.id]);
+  }
+  res.json({ ok: true, ...(temporal ? { temporal } : {}) });
+}));
+
+// ───────── Errores y archivos ─────────
+app.use('/api', (_req, res) => res.status(404).json({ error: 'No existe' }));
+app.use(express.static(PUBLIC, { index: 'index.html', extensions: ['html'], setHeaders: (res, p) => { if (/\.(js|css|html)$/.test(p)) res.setHeader('Cache-Control', 'no-cache'); } }));
+app.use((err, _req, res, _next) => {
+  const status = err.status || 500;
+  if (status >= 500) console.error(err);
+  res.status(status).json({ error: status >= 500 && !err.status ? 'Error del servidor' : err.message });
+});
+
+if (!process.env.MARKETING_NO_LISTEN) {
+  const port = Number(process.env.PORT || 3005);
+  app.listen(port, '127.0.0.1', () => console.log(`Avania Marketing en 127.0.0.1:${port}`));
+  // Si Notion está conectado, se sincroniza solo cada 10 minutos (además del botón «Traer de Notion»).
+  setInterval(async () => {
+    try { if ((await notionConfig()).has_token) await syncNotion(); } catch (e) { console.error('sincronización con Notion:', e.message); }
+  }, 10 * 60e3).unref();
+}

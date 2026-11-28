@@ -1,0 +1,264 @@
+// Contenidos: tablero por estados, calendario, secuencia de correos y «Mis tareas». Los datos vienen de Postgres;
+// cada cambio se guarda aquí y se sube a Notion si está conectado.
+import { el, api, toast, openModal, askConfirm, icon, today, fmtDay, iso } from './ui.js';
+
+const COL = { 'Vídeo largo': '#e4572e', Short: '#d4537e', Reel: '#7f5af0', Carrusel: '#1d9e75', Post: '#ba7517', Story: '#8a8a8a', 'Post LinkedIn': '#0a66c2', 'Vídeo LinkedIn': '#3b5bdb', Correo: '#0f766e' };
+const col = (f) => COL[f] || '#8a8a8a';
+const VIEWS = [['tablero', 'Tablero'], ['calendario', 'Calendario'], ['correos', 'Correos'], ['tareas', 'Mis tareas']];
+const NOTION = (id) => `https://app.notion.com/p/${id}`;
+
+let meta = null, piezas = [], root = null, current = 'tablero';
+const st = { canal: '', formato: '', serie: '', buscar: '' };
+try { Object.assign(st, JSON.parse(localStorage.getItem('mk-contenidos-filtros') || '{}'), { buscar: '' }); } catch { /* sin filtros guardados */ }
+let month = new Date(); month.setDate(1);
+
+const saveFilters = () => { try { localStorage.setItem('mk-contenidos-filtros', JSON.stringify({ canal: st.canal, formato: st.formato, serie: st.serie })); } catch { /* sin almacenamiento */ } };
+const idx = (e) => meta.estados.indexOf(e);
+const byId = (id) => piezas.find((p) => p.id === id);
+const visible = () => {
+  const b = st.buscar.trim().toLowerCase();
+  return piezas.filter((p) => (!st.canal || p.channel === st.canal) && (!st.formato || p.format === st.formato) && (!st.serie || p.series === st.serie)
+    && (!b || `${p.title} ${p.my_task || ''} ${p.copy || ''}`.toLowerCase().includes(b)));
+};
+const late = (p) => p.task_on && p.task_on < today() && idx(p.status) < 5;
+const chip = (f) => el('span', { class: 'fchip', style: `--c:${col(f)}` }, f || 'Sin formato');
+
+async function load() {
+  [meta, { piezas }] = await Promise.all([api('GET', '/api/contenidos/meta'), api('GET', '/api/contenidos/piezas')]);
+}
+
+export async function render(view, ctx) {
+  current = VIEWS.some(([k]) => k === view) ? view : 'tablero';
+  await load();
+  root = el('div', { class: 'contenidos' });
+  root._ctx = ctx;
+  draw();
+  return root;
+}
+
+function draw() {
+  if (!root) return;
+  const n = meta.notion;
+  const pend = piezas.filter((p) => p.my_task && p.task_on && p.task_on <= today() && idx(p.status) < 3).length;
+  const nPend = piezas.filter((p) => p.notion_pending).length;
+  const status = n.has_token
+    ? `Conectado con Notion${n.last_sync ? ` · última sincronización ${new Date(n.last_sync).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}${n.last_error ? ' · la última falló' : ''}`
+    : 'Notion sin conectar: los cambios se guardan aquí y se subirán al conectarlo';
+  const head = el('div', { class: 'pagehead' },
+    el('div', { class: 'grow' }, el('h1', {}, 'Contenidos'),
+      el('p', { class: 'muted sub' }, `${piezas.length} piezas · `, el('span', { class: pend ? 'late' : '' }, `${pend} ${pend === 1 ? 'tarea' : 'tareas'} para hoy o atrasadas`), ` · ${status}`, nPend ? ` · ${nPend} ${nPend === 1 ? 'cambio' : 'cambios'} por subir a Notion` : '')),
+    el('div', { class: 'row' },
+      n.has_token ? el('button', { type: 'button', class: 'btn ghost', onclick: sync }, icon('sync'), 'Traer de Notion') : (root._ctx.isAdmin ? el('a', { class: 'btn ghost', href: '#/ajustes' }, 'Conectar Notion') : ''),
+      el('button', { type: 'button', class: 'btn', onclick: () => openPiece(null) }, icon('mas'), 'Nueva pieza')));
+  const tabs = el('nav', { class: 'tabs viewtabs', 'aria-label': 'Vistas de Contenidos' }, VIEWS.map(([k, t]) =>
+    el('a', { href: `#/contenidos/${k}`, class: k === current ? 'on' : '', 'aria-current': k === current ? 'page' : null }, t)));
+  const sel = (key, list, label) => el('select', { 'aria-label': label, onchange: (e) => { st[key] = e.target.value; saveFilters(); draw(); } },
+    el('option', { value: '' }, label), list.map((v) => el('option', { value: v, selected: st[key] === v }, v)));
+  const search = el('input', { type: 'search', placeholder: 'Buscar…', 'aria-label': 'Buscar piezas', value: st.buscar, oninput: (e) => { st.buscar = e.target.value; clearTimeout(draw.h); draw.h = setTimeout(() => { draw(); const s = root.querySelector('input[type=search]'); s?.focus(); s?.setSelectionRange(s.value.length, s.value.length); }, 200); } });
+  const used = [...new Set(piezas.map((p) => p.format).filter(Boolean))];
+  const filters = el('div', { class: 'filters' }, sel('canal', meta.canales, 'Todos los canales'), sel('formato', meta.formatos, 'Todos los formatos'), sel('serie', meta.series, 'Todas las series'), search,
+    (st.canal || st.formato || st.serie || st.buscar) ? el('button', { type: 'button', class: 'btn ghost small', onclick: () => { Object.assign(st, { canal: '', formato: '', serie: '', buscar: '' }); saveFilters(); draw(); } }, 'Quitar filtros') : '');
+  const legend = el('div', { class: 'legend', 'aria-label': 'Colores por formato' }, used.map((f) => el('span', {}, el('i', { style: `background:${col(f)}` }), f)));
+  const body = current === 'calendario' ? calendar() : current === 'correos' ? emails() : current === 'tareas' ? tasks() : board();
+  root.replaceChildren(head, tabs, filters, current === 'correos' ? '' : legend, body);
+}
+
+async function sync(e) {
+  const b = e?.currentTarget; if (b) { b.disabled = true; b.lastChild.textContent = 'Trayendo…'; }
+  try {
+    const r = await api('POST', '/api/contenidos/notion/sincronizar');
+    const x = r.resultado;
+    toast(`Notion: ${x.nuevas} nuevas, ${x.actualizadas} actualizadas, ${x.archivadas} archivadas${x.subidas ? `, ${x.subidas} cambios subidos` : ''}${x.fallos ? `, ${x.fallos} sin subir` : ''}.`);
+    await load(); draw();
+  } catch (er) { toast(er.message); if (b) { b.disabled = false; b.lastChild.textContent = 'Traer de Notion'; } }
+}
+
+// Guarda cambios de una pieza y avisa si Notion no los ha aceptado.
+async function patch(p, body, okMsg) {
+  const prev = { ...p };
+  Object.assign(p, body); draw();
+  try {
+    const r = await api('PATCH', `/api/contenidos/piezas/${p.id}`, body);
+    Object.assign(p, r.pieza); draw();
+    if (r.notion?.ok === false) toast(`Guardado aquí, pero Notion no lo ha aceptado: ${r.notion.error}. Se reintentará.`, 7000);
+    else if (okMsg) toast(okMsg);
+    return true;
+  } catch (e) { Object.assign(p, prev); draw(); toast(e.message); return false; }
+}
+function move(p, d) {
+  const k = idx(p.status) + d; if (k < 0 || k >= meta.estados.length) return;
+  const to = meta.estados[k];
+  if (d > 0 && to === 'Editado' && !p.drive_url) toast('Ojo: para pasar a Editado conviene tener el enlace del archivo (en la ficha).', 6000);
+  patch(p, { status: to }, `«${p.title.slice(0, 50)}» → ${to}`);
+}
+
+// ───────── Tablero ─────────
+function card(p) {
+  const k = idx(p.status);
+  const kids = piezas.filter((x) => x.parent_id === p.id).length;
+  const c = el('article', { class: 'k', style: `--c:${col(p.format)}`, draggable: 'true', 'data-id': p.id,
+    ondragstart: (e) => { e.dataTransfer.setData('text/plain', p.id); e.dataTransfer.effectAllowed = 'move'; c.classList.add('dragging'); },
+    ondragend: () => c.classList.remove('dragging') },
+  el('div', { class: 'kh' }, chip(p.format), el('span', { class: 'ch' }, p.channel || ''), p.notion_pending ? el('span', { class: 'dot', title: 'Cambio aún sin subir a Notion' }) : ''),
+  el('button', { type: 'button', class: 't', onclick: () => openPiece(p) }, p.title),
+  el('div', { class: 'meta' }, p.publish_on ? `Sale el ${fmtDay(p.publish_on)}` : 'Sin fecha', kids ? ` · ${kids} derivada${kids > 1 ? 's' : ''}` : '',
+    p.published_url ? [' · ', el('a', { href: p.published_url, target: '_blank', rel: 'noopener' }, 'ver publicado')] : ''),
+  p.my_task ? el('div', { class: 'task' + (late(p) ? ' late' : '') }, p.my_task, p.task_on ? ` · ${fmtDay(p.task_on)}` : '') : '',
+  el('div', { class: 'mv' }, k > 0 ? el('button', { type: 'button', class: 'btn ghost small', 'aria-label': `Mover a ${meta.estados[k - 1]}`, onclick: () => move(p, -1) }, `← ${meta.estados[k - 1]}`) : el('span'),
+    k < meta.estados.length - 1 ? el('button', { type: 'button', class: 'btn ghost small', 'aria-label': `Mover a ${meta.estados[k + 1]}`, onclick: () => move(p, 1) }, `${meta.estados[k + 1]} →`) : ''));
+  return c;
+}
+function board() {
+  const v = visible().sort((a, b) => (a.publish_on || '9') < (b.publish_on || '9') ? -1 : 1);
+  return el('div', { class: 'board' }, meta.estados.map((e) => {
+    const it = v.filter((p) => p.status === e);
+    const colEl = el('section', { class: 'col', 'aria-label': e,
+      ondragover: (ev) => { ev.preventDefault(); colEl.classList.add('over'); }, ondragleave: () => colEl.classList.remove('over'),
+      ondrop: (ev) => { ev.preventDefault(); colEl.classList.remove('over'); const p = byId(ev.dataTransfer.getData('text/plain')); if (p && p.status !== e) { const d = idx(e) - idx(p.status); if (d > 0 && idx(e) >= 4 && !p.drive_url) toast('Ojo: falta el enlace del archivo.', 5000); patch(p, { status: e }, `«${p.title.slice(0, 50)}» → ${e}`); } } },
+    el('h2', {}, el('span', {}, e), el('span', { class: 'n' }, it.length)), it.map(card));
+    return colEl;
+  }));
+}
+
+// ───────── Calendario ─────────
+const ev = (p, cls = '') => el('button', { type: 'button', class: `ev ${cls}`, style: `--c:${col(p.format)}`, title: `${p.status} · ${p.title}`, onclick: () => openPiece(p) }, el('b', {}, p.status), ' ', p.title);
+function calendar() {
+  const v = visible(), y = month.getFullYear(), m = month.getMonth();
+  const first = new Date(y, m, 1), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
+  const cells = [], agenda = [];
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    if (i === 35 && d.getMonth() !== m) break;
+    const s = iso(d), list = v.filter((p) => p.publish_on === s);
+    cells.push(el('div', { class: `day${d.getMonth() !== m ? ' out' : ''}${s === today() ? ' today' : ''}` }, el('div', { class: 'n' }, d.getDate()), list.map((p) => ev(p))));
+    if (d.getMonth() === m && list.length) agenda.push(el('div', { class: `aday${s === today() ? ' today' : ''}` }, el('div', { class: 'ad' }, d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' })), el('div', {}, list.map((p) => ev(p, 'wrap')))));
+  }
+  const none = v.filter((p) => !p.publish_on && !['Publicado', 'Revisado'].includes(p.status));
+  const go = (n) => { if (n === 0) { month = new Date(); month.setDate(1); } else month.setMonth(month.getMonth() + n); draw(); };
+  return el('div', {},
+    el('div', { class: 'calhead' }, el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Mes anterior', onclick: () => go(-1) }, '←'),
+      el('h2', {}, (([m0, ...r]) => m0.toUpperCase() + r.join(''))(first.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }))),
+      el('button', { type: 'button', class: 'btn ghost small', onclick: () => go(0) }, 'Hoy'), el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Mes siguiente', onclick: () => go(1) }, '→')),
+    el('div', { class: 'cal' }, ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => el('div', { class: 'dow' }, d)), cells),
+    el('div', { class: 'agenda' }, agenda.length ? agenda : el('p', { class: 'muted' }, 'Nada que publicar este mes.')),
+    el('div', { class: 'tray' }, el('h2', {}, `Sin fecha (${none.length})`), el('div', { class: 'list' }, none.map((p) => ev(p, 'wrap')))));
+}
+
+// ───────── Correos ─────────
+function emails() {
+  const num = (t) => { const m = String(t).match(/Correo\s+(\d+)/i); return m ? +m[1] : 99; };
+  const list = visible().filter((p) => p.format === 'Correo' || p.channel === 'Email').sort((a, b) => num(a.title) - num(b.title) || (a.title < b.title ? -1 : 1));
+  const ready = list.filter((p) => idx(p.status) >= 4).length;
+  const row = (p) => {
+    const vid = p.parent_id && byId(p.parent_id), k = idx(p.status);
+    return el('article', { class: 'mail' }, el('div', { class: 'mn' }, num(p.title) < 99 ? num(p.title) : '·'), el('div', {},
+      el('button', { type: 'button', class: 't', onclick: () => openPiece(p) }, String(p.title).replace(/^Correo\s+\d+\s+—\s+/, '')),
+      p.copy ? el('div', { class: 'subject' }, 'Asunto: ', el('b', {}, p.copy)) : '',
+      el('div', { class: 'meta' }, el('span', { class: 'pill st' }, p.status), p.publish_on ? ` · sale el ${fmtDay(p.publish_on)}` : ' · sin fecha'),
+      vid ? el('div', { class: 'meta' }, 'Anuncia: ', chip(vid.format), ' ', el('button', { type: 'button', class: 'linkish', onclick: () => openPiece(vid) }, vid.title), ` · ${vid.status}`,
+        idx(vid.status) < 6 && k >= 4 ? el('span', { class: 'late' }, ' · el vídeo aún no está publicado') : '') : el('div', { class: 'meta' }, 'Sin vídeo enlazado'),
+      p.my_task ? el('div', { class: 'task' + (late(p) ? ' late' : '') }, p.my_task, p.task_on ? ` · ${fmtDay(p.task_on)}` : '') : '',
+      el('div', { class: 'mv' }, k > 0 ? el('button', { type: 'button', class: 'btn ghost small', onclick: () => move(p, -1) }, `← ${meta.estados[k - 1]}`) : el('span'),
+        k < meta.estados.length - 1 ? el('button', { type: 'button', class: 'btn ghost small', onclick: () => move(p, 1) }, `${meta.estados[k + 1]} →`) : '')));
+  };
+  return el('div', { class: 'mails' },
+    el('p', { class: 'muted' }, `Secuencia de correos del canal · ${list.length} correos · ${ready} listos para enviar o enviados. Ningún correo se envía desde aquí: se dejan en borrador en AVANIA Funnels y los revisas tú.`),
+    list.length ? list.map(row) : el('p', {}, 'No hay correos con estos filtros.'));
+}
+
+// ───────── Mis tareas ─────────
+function tasks() {
+  const v = visible().filter((p) => p.my_task && idx(p.status) < 3);
+  const dated = v.filter((p) => p.task_on).sort((a, b) => (a.task_on < b.task_on ? -1 : 1)), undated = v.filter((p) => !p.task_on);
+  const row = (p) => {
+    const next = meta.estados[idx(p.status) + 1];
+    return el('div', { class: 'tr' }, el('div', { class: 'when' + (p.task_on && p.task_on < today() ? ' late' : '') }, p.task_on ? (p.task_on === today() ? 'Hoy' : fmtDay(p.task_on)) : '—'),
+      el('div', { class: 'grow' }, el('div', { class: 'what' }, p.my_task),
+        el('div', { class: 'meta' }, chip(p.format), ' ', el('button', { type: 'button', class: 'linkish', onclick: () => openPiece(p) }, p.title), ` · ${p.status}`)),
+      el('button', { type: 'button', class: 'btn ghost small', title: `Hecha: pasa la pieza a ${next}`, onclick: () => move(p, 1) }, `Hecha → ${next}`));
+  };
+  return el('div', { class: 'tasks' },
+    el('h2', { class: 'group' }, `Con fecha (${dated.length})`), dated.map(row),
+    el('h2', { class: 'group' }, `Sin fecha (${undated.length})`), undated.map(row),
+    el('p', { class: 'muted note' }, 'Solo aparecen las piezas en Idea, Aprobada o Guion con tarea escrita. Al marcarla como hecha, la pieza pasa al estado siguiente y sale de esta lista.'));
+}
+
+// ───────── Ficha de una pieza (crear y editar) ─────────
+function openPiece(p) {
+  const isNew = !p;
+  const v = p ? { ...p } : { status: 'Idea', format: st.formato || '', channel: st.canal || '', series: st.serie || '' };
+  const f = {};
+  const field = (key, label, input, wide) => { f[key] = input; input.id = `pz-${key}`; return el('div', { class: 'pf' + (wide ? ' wide' : '') }, el('label', { for: input.id }, label), input); };
+  const inp = (key, type = 'text', attrs = {}) => el('input', { type, value: v[key] ?? '', ...attrs });
+  const sel = (key, list, empty = '—') => el('select', {}, empty != null ? el('option', { value: '' }, empty) : '', list.map((o) => el('option', { value: o, selected: v[key] === o }, o)));
+  const area = (key, rows = 3) => { const t = el('textarea', { rows }); t.value = v[key] ?? ''; return t; };
+  const parents = piezas.filter((x) => x.id !== v.id && x.format !== 'Correo').sort((a, b) => (a.title < b.title ? -1 : 1));
+  const parentSel = el('select', {}, el('option', { value: '' }, '— Ninguna —'), parents.map((x) => el('option', { value: x.id, selected: v.parent_id === x.id }, x.title.length > 90 ? x.title.slice(0, 88) + '…' : x.title)));
+  const kids = p ? piezas.filter((x) => x.parent_id === p.id) : [];
+  const err = el('div', { class: 'err', role: 'alert' });
+  const hist = el('div', { class: 'hist muted' });
+  const openLink = (input) => el('button', { type: 'button', class: 'btn ghost small', title: 'Abrir', 'aria-label': 'Abrir enlace', onclick: () => { const u = input.value.trim(); if (/^https:\/\//.test(u)) window.open(u, '_blank', 'noopener'); } }, icon('abrir'));
+  const urlField = (key, label) => { const i = inp(key, 'url', { placeholder: 'https://…' }); f[key] = i; i.id = `pz-${key}`; return el('div', { class: 'pf wide' }, el('label', { for: i.id }, label), el('div', { class: 'row nowrap' }, i, openLink(i))); };
+  const retention = inp('retention', 'number', { min: 0, max: 100, step: 0.1, value: v.retention != null ? Math.round(v.retention * 1000) / 10 : '' });
+
+  const save = async (e) => {
+    e.preventDefault(); err.textContent = '';
+    const body = {};
+    for (const [k, i] of Object.entries(f)) body[k] = i.value;
+    body.parent_id = parentSel.value || null;
+    body.retention = retention.value === '' ? null : Number(retention.value) / 100;
+    if (!body.title.trim()) { err.textContent = 'Falta el título'; return; }
+    try {
+      if (isNew) {
+        const r = await api('POST', '/api/contenidos/piezas', body);
+        piezas.push(r.pieza);
+        toast(r.notion?.ok ? 'Pieza creada y subida a Notion' : r.notion?.ok === false ? `Pieza creada. Notion no la ha aceptado: ${r.notion.error}` : 'Pieza creada');
+      } else {
+        const changed = {};
+        for (const [k, val] of Object.entries(body)) if (String(val ?? '') !== String(p[k] ?? '')) changed[k] = val;
+        if (Object.keys(changed).length && !(await patch(p, changed, 'Cambios guardados'))) return;
+      }
+      d.close(); draw();
+    } catch (er) { err.textContent = er.message; }
+  };
+  const archive = async () => {
+    if (!(await askConfirm({ title: 'Archivar la pieza', text: `«${p.title}» deja de verse aquí${p.notion_id ? ' y se manda a la papelera de Notion' : ''}. Se puede recuperar desde la papelera de Notion.`, ok: 'Archivar', danger: true }))) return;
+    try { await api('DELETE', `/api/contenidos/piezas/${p.id}`); piezas = piezas.filter((x) => x.id !== p.id); piezas.forEach((x) => { if (x.parent_id === p.id) x.parent_id = null; }); d.close(); draw(); toast('Pieza archivada'); }
+    catch (er) { toast(er.message); }
+  };
+
+  const card = el('form', { class: 'card piece', onsubmit: save },
+    el('div', { class: 'row' }, el('h2', { class: 'grow' }, isNew ? 'Nueva pieza' : 'Ficha de la pieza'),
+      p?.notion_id ? el('a', { class: 'btn ghost small', href: NOTION(p.notion_id), target: '_blank', rel: 'noopener' }, icon('abrir'), 'Notion') : '',
+      el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Cerrar', onclick: () => d.close() }, '✕')),
+    el('div', { class: 'pgrid' },
+      field('title', 'Título', inp('title', 'text', { required: true, 'data-autofocus': '' }), true),
+      field('status', 'Estado', sel('status', meta.estados, null)),
+      field('format', 'Formato', sel('format', meta.formatos)),
+      field('channel', 'Canal', sel('channel', meta.canales)),
+      field('series', 'Serie', sel('series', meta.series)),
+      field('publish_on', 'Fecha de publicación', inp('publish_on', 'date')),
+      el('div', { class: 'pf' }, el('label', { for: 'pz-parent' }, 'Sale de'), Object.assign(parentSel, { id: 'pz-parent' })),
+      field('my_task', 'Mi tarea (lo siguiente que hay que hacer)', inp('my_task'), true),
+      field('task_on', 'Fecha de la tarea', inp('task_on', 'date')),
+      field('copy', v.format === 'Correo' ? 'Asunto o texto' : 'Copy (texto de la publicación)', area('copy', 4), true),
+      urlField('drive_url', 'Archivo (Drive o vídeo)'),
+      urlField('published_url', 'Enlace publicado')),
+    el('details', { class: 'results', open: v.result || v.views != null ? true : null }, el('summary', {}, 'Resultados'),
+      el('div', { class: 'pgrid' },
+        field('result', 'Resultado', sel('result', meta.resultados)),
+        field('views', 'Vistas', inp('views', 'number', { min: 0 })),
+        field('interactions', 'Interacciones', inp('interactions', 'number', { min: 0 })),
+        field('contacts', 'Contactos generados', inp('contacts', 'number', { min: 0 })),
+        el('div', { class: 'pf' }, el('label', { for: 'pz-ret' }, 'Retención (%)'), Object.assign(retention, { id: 'pz-ret' })),
+        field('result_notes', 'Notas de resultado', area('result_notes', 2), true))),
+    kids.length ? el('div', { class: 'kids' }, el('h3', {}, `Piezas derivadas (${kids.length})`),
+      kids.map((x) => el('button', { type: 'button', class: 'ev wrap', style: `--c:${col(x.format)}`, onclick: () => { d.close(); openPiece(x); } }, el('b', {}, x.format), ' ', x.title))) : '',
+    p ? el('details', { class: 'histbox', ontoggle: async (e) => { if (!e.target.open || hist.dataset.ok) return; hist.dataset.ok = '1'; try { const { historial } = await api('GET', `/api/contenidos/piezas/${p.id}/historial`); hist.replaceChildren(...(historial.length ? historial.map((h) => el('div', {}, `${new Date(h.at).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${h.who} · ${h.what}`)) : [el('div', {}, 'Sin cambios hechos desde aquí todavía.')])); } catch (er) { hist.textContent = er.message; } } },
+      el('summary', {}, 'Historial'), hist) : '',
+    err,
+    el('div', { class: 'row end', style: 'margin-top:14px' },
+      p ? el('button', { type: 'button', class: 'btn danger', onclick: archive }, 'Archivar') : '', el('span', { class: 'grow' }),
+      el('button', { type: 'button', class: 'btn ghost', onclick: () => d.close() }, 'Cancelar'), el('button', { class: 'btn' }, isNew ? 'Crear pieza' : 'Guardar')));
+  const d = openModal(card, { label: isNew ? 'Nueva pieza' : p.title, cls: 'wide-modal' });
+}
