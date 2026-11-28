@@ -69,3 +69,19 @@
 - Canal nuevo «LinkedIn Pascual Vila» (perfil personal); la página de AVANIA sigue en «LinkedIn». El YouTube
   «Pascual Vila | Marketing para Clínicas Dentales» suma a «YouTube Avania Clinical». Decisión de Pascual.
 - LinkedIn y YouTube no dan histórico de seguidores: cada lectura guarda ahora la cifra del día para ir haciendo la serie.
+
+## 29-nov-2026 · Estadísticas ordenadas y con colores
+
+- Pantalla rehecha (la anterior mezclaba dos bloques de cifras que no cuadraban: Redes con datos y piezas a 0).
+  Arriba: periodo (30 días, 90 días, este año, todo) y canal (botones; solo los canales con algo que enseñar).
+  Debajo: resumen (seguidores y variación, publicaciones, impresiones o vistas, interacciones y su tasa, contactos)
+  y tres pestañas:
+  - **Resumen**: tabla por canal (cuentas, seguidores, publicaciones, alcance con barra, interacciones, tasa y mejor
+    publicación) y **Mejores publicaciones**: las 5 con más interacción del periodo, con «Ver las N publicaciones».
+  - **Publicaciones**: todas las de las redes, ordenables por cualquier columna, 15 y «Ver las N».
+  - **Piezas**: las de Contenidos publicadas, con filtro de formato y «Anotar» (contactos, retención, resultado).
+- Colores por resultado: en cada columna, de rojo (lo peor) a verde (lo mejor) según el puesto dentro del periodo y canal
+  elegidos, con leyenda. Sin colores si hay menos de 3 valores distintos.
+- Móvil: fichas en lugar de tablas, filtros que no se salen de la pantalla.
+- `test/demo.mjs` acepta DEMO_REDES (volcado de cuentas y publicaciones) para ver Estadísticas con datos reales.
+- Pruebas: 106 bien. Probado en Chromium (escritorio 1360 y móvil 390) con los datos reales del 28-nov.
