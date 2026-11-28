@@ -1,5 +1,5 @@
 // Administración: usuarios del equipo y ajustes (conexión con Notion).
-import { el, api, toast, openModal, askConfirm } from './ui.js';
+import { el, api, toast, openModal, askConfirm, askText, icon } from './ui.js';
 
 const ROLE = { super_admin: 'Superadministrador', admin: 'Administrador', member: 'Miembro' };
 
@@ -44,7 +44,85 @@ export async function usuariosView(ctx) {
     el('p', { class: 'muted' }, 'Personas del equipo que entran en Avania Marketing. Los administradores ven también esta pantalla y los Ajustes.'), box];
 }
 
+// Canales y series de Contenidos: añadir, cambiar el nombre y borrar (si ninguna pieza lo usa).
+async function opcionesCard() {
+  const box = el('div', { class: 'card settings opts' });
+  const draw = async () => {
+    const { opciones } = await api('GET', '/api/contenidos/opciones');
+    const block = (kind, title, one) => {
+      const list = opciones.filter((o) => o.kind === kind);
+      const add = async () => {
+        const o = await askText({ title: `Nuevo ${one === 'canal' ? 'canal' : 'serie'}`.replace('Nuevo serie', 'Nueva serie'), label: 'Nombre', ok: 'Añadir', save: (name) => api('POST', '/api/contenidos/opciones', { kind, name }) });
+        if (o) { toast('Añadido'); draw(); }
+      };
+      return el('section', { class: 'optblock' },
+        el('div', { class: 'row' }, el('h3', { class: 'grow' }, `${title} (${list.length})`), el('button', { type: 'button', class: 'btn ghost small', onclick: add }, icon('mas'), kind === 'canal' ? 'Añadir canal' : 'Añadir serie')),
+        el('ul', { class: 'optlist' }, list.map((o) => el('li', {},
+          el('span', { class: 'grow' }, o.name), el('span', { class: 'muted uses' }, o.uses ? `${o.uses} pieza${o.uses > 1 ? 's' : ''}` : 'sin piezas'),
+          el('button', { type: 'button', class: 'btn ghost small', onclick: async () => {
+            const r = await askText({ title: 'Cambiar nombre', label: 'Nombre', value: o.name, ok: 'Guardar',
+              hint: o.uses ? `Se cambia también en las ${o.uses} piezas que lo usan.` : '', save: (name) => api('PATCH', `/api/contenidos/opciones/${o.id}`, { name }) });
+            if (r) { toast(r.piezas ? `Nombre cambiado en ${r.piezas} pieza${r.piezas > 1 ? 's' : ''}` : 'Nombre cambiado'); draw(); }
+          } }, 'Cambiar nombre'),
+          el('button', { type: 'button', class: 'btn ghost small danger', disabled: o.uses > 0, title: o.uses ? 'No se puede borrar mientras lo usen piezas' : 'Borrar', onclick: async () => {
+            if (!(await askConfirm({ title: `Borrar «${o.name}»`, text: 'Deja de aparecer en los desplegables.', ok: 'Borrar', danger: true }))) return;
+            try { await api('DELETE', `/api/contenidos/opciones/${o.id}`); toast('Borrado'); draw(); } catch (er) { toast(er.message); }
+          } }, 'Borrar')))));
+    };
+    box.replaceChildren(el('h2', { style: 'margin:0' }, 'Canales y series'),
+      el('p', { class: 'muted' }, 'Las opciones de los desplegables de Contenidos. También se pueden crear desde la ficha de una pieza (al final del desplegable). Solo se borra lo que no usa ninguna pieza.'),
+      block('canal', 'Canales', 'canal'), block('serie', 'Series', 'serie'));
+  };
+  await draw();
+  return box;
+}
+
+// Correo de cada mañana con las tareas de Contenidos.
+async function resumenCard() {
+  const box = el('form', { class: 'card settings' });
+  const draw = async () => {
+    const { resumen: r, asunto_de_hoy } = await api('GET', '/api/ajustes/resumen');
+    const activo = el('input', { type: 'checkbox', checked: r.activo });
+    const finde = el('input', { type: 'checkbox', checked: r.fines_de_semana });
+    const hora = el('input', { id: 'rs-hora', type: 'time', value: r.hora, step: 300 });
+    const dest = el('input', { id: 'rs-dest', value: r.destinatarios.join(', '), placeholder: r.efectivos.join(', ') || 'correo@avania.es' });
+    const msg = el('div', { class: 'saved', role: 'status' });
+    const save = async (e) => {
+      e?.preventDefault(); msg.className = 'saved'; msg.textContent = 'Guardando…';
+      try { await api('PUT', '/api/ajustes/resumen', { activo: activo.checked, fines_de_semana: finde.checked, hora: hora.value, destinatarios: dest.value }); msg.className = 'saved ok'; msg.textContent = 'Guardado'; setTimeout(draw, 900); }
+      catch (er) { msg.className = 'saved bad'; msg.textContent = er.message; }
+    };
+    const test = async () => {
+      msg.className = 'saved'; msg.textContent = 'Enviando…';
+      try { const x = await api('POST', '/api/ajustes/resumen/prueba'); msg.className = x.enviado ? 'saved ok' : 'saved'; msg.textContent = x.enviado ? `Enviado a ${x.a.join(', ')}. Mira tu bandeja.` : x.motivo; }
+      catch (er) { msg.className = 'saved bad'; msg.textContent = er.message; }
+    };
+    box.onsubmit = save;
+    box.replaceChildren(
+      el('div', { class: 'row' }, el('h2', { class: 'grow', style: 'margin:0' }, 'Correo de cada mañana'),
+        !r.correo_configurado ? el('span', { class: 'pill warn' }, 'Correo sin configurar') : r.activo ? el('span', { class: 'pill' }, 'Activo') : el('span', { class: 'pill bad' }, 'Apagado')),
+      el('p', { class: 'muted' }, 'Cada mañana llega un correo con las tareas de Contenidos: las atrasadas, las de hoy, lo que se publica y las de los 2 días siguientes, por si se pueden adelantar. Si no hay nada que contar, no se manda.'),
+      !r.correo_configurado ? el('p', { class: 'intro' }, 'Falta activar el correo en el servidor: ejecutar ', el('code', {}, 'bash /root/avania-marketing/scripts/correo.sh'), ' (usa el mismo buzón que Avania Setex).') : '',
+      el('label', { class: 'av-switch' }, activo, el('i'), 'Mandar el correo cada mañana'),
+      el('label', { for: 'rs-hora' }, 'Hora (Madrid)'), hora,
+      el('label', { for: 'rs-dest' }, 'Destinatarios (separados por comas)'), dest,
+      el('div', { class: 'muted hint' }, r.destinatarios.length ? '' : `Vacío: va a los superadministradores (${r.efectivos.join(', ') || 'ninguno'}).`),
+      el('label', { class: 'av-switch', style: 'margin-top:12px' }, finde, el('i'), 'También sábados y domingos'),
+      el('p', { class: 'muted' }, r.ultimo_envio ? `Último: ${new Date(`${r.ultimo_envio}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })} · ${r.ultimo_resultado || ''}` : 'Todavía no se ha mandado ninguno.',
+        asunto_de_hoy ? [el('br'), `El de hoy sería: «${asunto_de_hoy}»`] : ''),
+      msg,
+      el('div', { class: 'row end' },
+        el('a', { class: 'btn ghost', href: '/api/ajustes/resumen/vista', target: '_blank', rel: 'noopener' }, 'Ver cómo queda'),
+        el('button', { type: 'button', class: 'btn ghost', disabled: !r.correo_configurado, onclick: test }, 'Enviarme una prueba'),
+        el('button', { class: 'btn' }, 'Guardar')));
+  };
+  await draw();
+  return box;
+}
+
 export async function ajustesView() {
+  const resumen = await resumenCard();
+  const opts = await opcionesCard();
   const box = el('div');
   const draw = async () => {
     const { notion } = await api('GET', '/api/ajustes/notion');
@@ -78,5 +156,5 @@ export async function ajustesView() {
         el('button', { class: 'btn' }, 'Guardar y probar'))));
   };
   await draw();
-  return [el('div', { class: 'pagehead' }, el('h1', {}, 'Ajustes')), box];
+  return [el('div', { class: 'pagehead' }, el('h1', {}, 'Ajustes')), resumen, opts, box];
 }

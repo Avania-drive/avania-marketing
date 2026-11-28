@@ -1,8 +1,7 @@
 // Contenidos: campos de una pieza, valores permitidos y paso a/desde las propiedades de Notion.
 export const ESTADOS = ['Idea', 'Aprobada', 'Guion', 'Grabado', 'Editado', 'Programado', 'Publicado', 'Revisado'];
 export const FORMATOS = ['Vídeo largo', 'Short', 'Reel', 'Carrusel', 'Post', 'Story', 'Post LinkedIn', 'Vídeo LinkedIn', 'Correo'];
-export const CANALES = ['YouTube Avania Clinical', 'YouTube Avania Funnels', 'Instagram', 'LinkedIn', 'Email'];
-export const SERIES = ['Clínica independiente frente a cadenas y aseguradoras', 'El primer contacto y la agenda', 'Presentar tratamientos y presupuestos con ética', 'Imagen y experiencia del paciente', 'El futuro de la clínica'];
+// Canales y series no están aquí: viven en la tabla `options` y se pueden añadir (ver optionsOf en index.js).
 export const RESULTADOS = ['Pendiente', 'Funcionó', 'No funcionó'];
 
 // columna en Postgres → [propiedad en Notion, tipo]
@@ -13,27 +12,37 @@ export const MAP = {
   views: ['Vistas', 'number'], interactions: ['Interacciones', 'number'], contacts: ['Contactos generados', 'number'], retention: ['Retención', 'number'],
   result_notes: ['Notas de resultado', 'rich_text'],
 };
-export const FIELDS = [...Object.keys(MAP), 'parent_id'];
+// Métricas que no están en Notion (solo aquí): las del panel de Estadísticas.
+export const EXTRA_METRICS = ['impressions', 'reactions', 'comments', 'shares', 'clicks', 'watch_minutes'];
+export const METRICS = ['views', 'interactions', 'contacts', 'retention', ...EXTRA_METRICS];
+export const FIELDS = [...Object.keys(MAP), ...EXTRA_METRICS, 'parent_id'];
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const fail = (msg) => Object.assign(new Error(msg), { status: 400 });
 const txt = (v, max) => { const s = String(v ?? '').trim(); return s ? s.slice(0, max) : null; };
-const oneOf = (v, list, label) => { const s = txt(v, 200); if (s && !list.includes(s)) throw fail(`${label} no válido`); return s; };
+// Devuelve el nombre tal como está en la lista (sin distinguir mayúsculas: «instagram» → «Instagram»).
+const oneOf = (v, list, label) => {
+  const s = txt(v, 200); if (!s) return null;
+  const hit = list.find((x) => x.toLowerCase() === s.toLowerCase());
+  if (!hit) throw fail(`${label} no válido`);
+  return hit;
+};
 const url = (v, label) => { const s = txt(v, 2000); if (s && !/^https:\/\//i.test(s)) throw fail(`${label}: tiene que empezar por https://`); return s; };
 const num = (v, label) => { if (v === '' || v == null) return null; const n = Number(v); if (!Number.isFinite(n) || n < 0) throw fail(`${label}: número no válido`); return n; };
 const day = (v, label) => { const s = txt(v, 10); if (s && !DATE.test(s)) throw fail(`${label}: fecha no válida`); return s; };
 export const isUuid = (v) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || ''));
 
 // Limpia lo que llega del navegador. Solo devuelve las claves presentes (para poder cambiar un campo suelto).
-export function cleanPiece(body, { partial = true } = {}) {
+// `canales` y `series`: las listas vigentes (de la tabla options).
+export function cleanPiece(body, { partial = true, canales = [], series = [] } = {}) {
   const out = {};
   const has = (k) => Object.prototype.hasOwnProperty.call(body, k);
   const set = (k, fn) => { if (has(k) || !partial) out[k] = fn(body[k]); };
   set('title', (v) => { const s = txt(v, 300); if (!s) throw fail('Falta el título'); return s; });
   set('status', (v) => oneOf(v || 'Idea', ESTADOS, 'Estado'));
   set('format', (v) => oneOf(v, FORMATOS, 'Formato'));
-  set('channel', (v) => oneOf(v, CANALES, 'Canal'));
-  set('series', (v) => oneOf(v, SERIES, 'Serie'));
+  set('channel', (v) => oneOf(v, canales, 'Canal'));
+  set('series', (v) => oneOf(v, series, 'Serie'));
   set('result', (v) => oneOf(v, RESULTADOS, 'Resultado'));
   set('publish_on', (v) => day(v, 'Fecha de publicación'));
   set('task_on', (v) => day(v, 'Fecha de la tarea'));
@@ -45,6 +54,12 @@ export function cleanPiece(body, { partial = true } = {}) {
   set('views', (v) => num(v, 'Vistas'));
   set('interactions', (v) => num(v, 'Interacciones'));
   set('contacts', (v) => num(v, 'Contactos generados'));
+  set('impressions', (v) => num(v, 'Impresiones'));
+  set('reactions', (v) => num(v, 'Reacciones'));
+  set('comments', (v) => num(v, 'Comentarios'));
+  set('shares', (v) => num(v, 'Compartidos'));
+  set('clicks', (v) => num(v, 'Clics'));
+  set('watch_minutes', (v) => num(v, 'Minutos vistos'));
   set('retention', (v) => { const n = num(v, 'Retención'); if (n != null && n > 1) throw fail('Retención: escribe un valor entre 0 y 100 %'); return n; });
   set('parent_id', (v) => { if (!v) return null; if (!isUuid(v)) throw fail('Pieza madre no válida'); return v; });
   return out;

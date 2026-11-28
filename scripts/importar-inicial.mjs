@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { q, closeDb } from '../src/db.js';
+import { addMissingOptions } from '../src/options.js';
 
 export async function importInitial(file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data', 'notion-inicial.json')) {
   const { piezas } = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -18,6 +19,7 @@ export async function importInitial(file = path.join(path.dirname(fileURLToPath(
   for (const p of piezas.filter((x) => x.sd)) {
     await q('update pieces set parent_id = (select id from pieces where notion_id = $2) where notion_id = $1 and parent_id is null', [p.id, p.sd]);
   }
+  await addMissingOptions();
   return { total: piezas.length, nuevas };
 }
 

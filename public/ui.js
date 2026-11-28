@@ -68,10 +68,30 @@ export function askConfirm({ title, text = '', ok = 'Aceptar', danger = false })
   });
 }
 
+// Pide un texto. `save(texto)` se ejecuta al aceptar: si lanza un error, se enseña en la ventana y no se cierra.
+// Devuelve lo que devuelva `save` (o null si se cancela).
+export function askText({ title, label, value = '', ok = 'Guardar', hint = '', save }) {
+  return new Promise((resolve) => {
+    const input = el('input', { id: 'ask-text', value, autocomplete: 'off', 'data-autofocus': '', maxlength: 100 });
+    const err = el('div', { class: 'err', role: 'alert' });
+    let result = null;
+    const card = el('form', { class: 'card', onsubmit: async (e) => {
+      e.preventDefault(); err.textContent = '';
+      const t = input.value.trim(); if (!t) { err.textContent = 'Escribe algo'; return; }
+      try { result = save ? await save(t) : t; d.close(); } catch (er) { err.textContent = er.message; }
+    } },
+    el('h2', {}, title), el('label', { for: 'ask-text' }, label), input, hint ? el('div', { class: 'muted hint' }, hint) : '', err,
+    el('div', { class: 'row end', style: 'margin-top:14px' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => d.close() }, 'Cancelar'), el('button', { class: 'btn' }, ok)));
+    const d = openModal(card, { label: title, onClose: () => resolve(result) });
+    input.select();
+  });
+}
+
 // Iconos de línea 24×24 (18 px, trazo 1,6), como en el resto de aplicaciones.
 const ICONS = {
   inicio: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
   contenidos: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 13h4M7 17h7"/>',
+  estadisticas: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   tablero: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/>',
   calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   correo: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',

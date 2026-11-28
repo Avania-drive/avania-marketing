@@ -7,8 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { q } from './db.js';
 import { hashPassword, verifyPassword, randomToken, sha256 } from './crypto.js';
 import { COOKIE, parseCookies, createSession, clearCookie, loadSession, requireUser, requireReady, requireRole, publicUser, tooMany } from './auth.js';
-import { ESTADOS, FORMATOS, CANALES, SERIES, RESULTADOS, FIELDS, cleanPiece, isUuid } from './pieces.js';
+import { ESTADOS, FORMATOS, RESULTADOS, FIELDS, METRICS, EXTRA_METRICS, cleanPiece, isUuid } from './pieces.js';
 import { notionConfig, publicConfig, saveNotionConfig, testNotion, pushPiece, syncNotion } from './notion.js';
+import { optionsOf, KINDS } from './options.js';
+import { agenda } from './agenda.js';
+import { resumenConfig, saveResumenConfig, sendResumen, buildResumen, tickResumen } from './resumen.js';
 
 export const app = express();
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -81,19 +84,67 @@ app.get('/api/apps', ...staff, wrap(async (_req, res) => {
 
 // ───────── Contenidos ─────────
 const PIECE_COLS = `p.id, p.notion_id, p.title, p.status, p.format, p.channel, p.series, p.publish_on, p.my_task, p.task_on, p.published_url, p.drive_url,
-  p.copy, p.result, p.views, p.interactions, p.contacts, p.retention, p.result_notes, p.parent_id, p.notion_pending, p.updated_at`;
+  p.copy, p.result, p.views, p.interactions, p.contacts, p.retention, p.result_notes, p.parent_id, p.notion_pending, p.updated_at,
+  p.impressions, p.reactions, p.comments, p.shares, p.clicks, p.watch_minutes, p.stats_at, p.stats_source`;
 const getPiece = async (id) => (await q(`select ${PIECE_COLS} from pieces p where p.id = $1 and not p.archived`, [id])).rows[0];
 const log = (pieceId, userId, what) => q('insert into piece_log (piece_id, user_id, what) values ($1,$2,$3)', [pieceId, userId, what]);
-const LABEL = { title: 'título', status: 'estado', format: 'formato', channel: 'canal', series: 'serie', publish_on: 'fecha de publicación', my_task: 'tarea', task_on: 'fecha de la tarea', published_url: 'enlace publicado', drive_url: 'archivo', copy: 'copy', result: 'resultado', views: 'vistas', interactions: 'interacciones', contacts: 'contactos', retention: 'retención', result_notes: 'notas de resultado', parent_id: 'pieza madre' };
+const LABEL = { title: 'título', status: 'estado', format: 'formato', channel: 'canal', series: 'serie', publish_on: 'fecha de publicación', my_task: 'tarea', task_on: 'fecha de la tarea', published_url: 'enlace publicado', drive_url: 'archivo', copy: 'copy', result: 'resultado', views: 'vistas', interactions: 'interacciones', contacts: 'contactos', retention: 'retención', result_notes: 'notas de resultado', parent_id: 'pieza madre', impressions: 'impresiones', reactions: 'reacciones', comments: 'comentarios', shares: 'compartidos', clicks: 'clics', watch_minutes: 'minutos vistos' };
 
 app.get('/api/contenidos/meta', ...staff, wrap(async (_req, res) => {
-  res.json({ estados: ESTADOS, formatos: FORMATOS, canales: CANALES, series: SERIES, resultados: RESULTADOS, notion: publicConfig(await notionConfig()) });
+  const { canales, series } = await optionsOf();
+  res.json({ estados: ESTADOS, formatos: FORMATOS, canales, series, resultados: RESULTADOS, notion: publicConfig(await notionConfig()) });
+}));
+
+// Avisos: tareas atrasadas, de hoy y de los 2 próximos días, y lo que se publica (para el panel y el menú).
+app.get('/api/contenidos/avisos', ...staff, wrap(async (_req, res) => res.json(await agenda())));
+
+// ───────── Canales y series (listas editables) ─────────
+// Ver: todo el equipo (con cuántas piezas usan cada uno). Añadir: todo el equipo (desde la ficha). Renombrar y borrar: administración.
+app.get('/api/contenidos/opciones', ...staff, wrap(async (_req, res) => {
+  const r = await q(`select o.id, o.kind, o.name, (select count(*) from pieces p where not p.archived and (case o.kind when 'canal' then p.channel else p.series end) = o.name)::int uses
+                     from options o order by o.kind, o.position, lower(o.name)`);
+  res.json({ opciones: r.rows });
+}));
+app.post('/api/contenidos/opciones', ...staff, wrap(async (req, res) => {
+  const kind = KINDS[req.body.kind] ? req.body.kind : null;
+  const name = String(req.body.name || '').trim().replace(/\s+/g, ' ').slice(0, 100);
+  if (!kind) throw fail(400, 'Tipo no válido');
+  if (!name) throw fail(400, `Escribe el nombre ${kind === 'canal' ? 'del canal' : 'de la serie'}`);
+  if (/,/.test(name)) throw fail(400, 'Sin comas, por favor (Notion no las admite en las opciones)');
+  const dup = (await q('select name from options where kind = $1 and lower(name) = lower($2)', [kind, name])).rows[0];
+  if (dup) throw fail(409, `Ya existe ${kind === 'canal' ? 'el canal' : 'la serie'} «${dup.name}»`);
+  const r = await q('insert into options (kind, name, position) values ($1, $2, (select coalesce(max(position), 0) + 1 from options where kind = $1)) returning id, kind, name', [kind, name]);
+  res.status(201).json({ opcion: r.rows[0] });
+}));
+app.patch('/api/contenidos/opciones/:id', ...admins, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) throw fail(404, 'No encontrado');
+  const o = (await q('select * from options where id = $1', [req.params.id])).rows[0];
+  if (!o) throw fail(404, 'No encontrado');
+  const name = String(req.body.name || '').trim().replace(/\s+/g, ' ').slice(0, 100);
+  if (!name) throw fail(400, 'Escribe el nombre');
+  if (/,/.test(name)) throw fail(400, 'Sin comas, por favor (Notion no las admite en las opciones)');
+  if ((await q('select 1 from options where kind = $1 and lower(name) = lower($2) and id <> $3', [o.kind, name, o.id])).rowCount) throw fail(409, 'Ya existe otro con ese nombre');
+  const col = KINDS[o.kind];
+  await q('update options set name = $1 where id = $2', [name, o.id]);
+  // Las piezas que lo usaban pasan al nombre nuevo (y se suben a Notion en la siguiente sincronización).
+  const moved = await q(`update pieces set ${col} = $1, updated_at = now(), notion_pending = notion_id is not null or notion_pending where ${col} = $2 returning id`, [name, o.name]);
+  for (const { id } of moved.rows) await log(id, req.user.id, `${o.kind === 'canal' ? 'Canal' : 'Serie'} renombrado: ${o.name} → ${name}`);
+  res.json({ ok: true, piezas: moved.rowCount });
+}));
+app.delete('/api/contenidos/opciones/:id', ...admins, wrap(async (req, res) => {
+  if (!isUuid(req.params.id)) throw fail(404, 'No encontrado');
+  const o = (await q('select * from options where id = $1', [req.params.id])).rows[0];
+  if (!o) throw fail(404, 'No encontrado');
+  const used = (await q(`select count(*)::int n from pieces where not archived and ${KINDS[o.kind]} = $1`, [o.name])).rows[0].n;
+  if (used) throw fail(409, `No se puede borrar: lo usan ${used} pieza${used > 1 ? 's' : ''}. Cámbialas antes o cambia el nombre.`);
+  await q('delete from options where id = $1', [o.id]);
+  res.json({ ok: true });
 }));
 app.get('/api/contenidos/piezas', ...staff, wrap(async (_req, res) => {
   res.json({ piezas: (await q(`select ${PIECE_COLS} from pieces p where not p.archived order by p.publish_on nulls last, p.title`)).rows });
 }));
 app.post('/api/contenidos/piezas', ...staff, wrap(async (req, res) => {
-  const v = cleanPiece(req.body, { partial: false });
+  const v = cleanPiece(req.body, { partial: false, ...(await optionsOf()) });
   if (v.parent_id && !(await getPiece(v.parent_id))) throw fail(400, 'La pieza madre no existe');
   const cols = FIELDS;
   // Queda «pendiente de subir» hasta que Notion la acepte (si Notion no está conectado, se sube al conectarlo).
@@ -107,14 +158,16 @@ app.patch('/api/contenidos/piezas/:id', ...staff, wrap(async (req, res) => {
   if (!isUuid(req.params.id)) throw fail(404, 'No encontrada');
   const cur = await getPiece(req.params.id);
   if (!cur) throw fail(404, 'No encontrada');
-  const v = cleanPiece(req.body);
+  const v = cleanPiece(req.body, await optionsOf());
   if (v.parent_id === cur.id) throw fail(400, 'Una pieza no puede salir de sí misma');
   if (v.parent_id && !(await getPiece(v.parent_id))) throw fail(400, 'La pieza madre no existe');
   const keys = Object.keys(v).filter((k) => String(v[k] ?? '') !== String(cur[k] ?? ''));
   if (!keys.length) return res.json({ pieza: cur, notion: { skipped: true } });
-  await q(`update pieces set ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now(), notion_pending = notion_id is not null or notion_pending where id = $1`, [cur.id, ...keys.map((k) => v[k])]);
+  const stats = keys.some((k) => METRICS.includes(k)) ? ", stats_at = now(), stats_source = 'manual'" : '';
+  const toNotion = keys.some((k) => !EXTRA_METRICS.includes(k));   // las métricas solo de aquí no se suben a Notion
+  await q(`update pieces set ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now()${stats}${toNotion ? ', notion_pending = notion_id is not null or notion_pending' : ''} where id = $1`, [cur.id, ...keys.map((k) => v[k])]);
   await log(cur.id, req.user.id, keys.includes('status') ? `Estado: ${cur.status} → ${v.status}` : `Cambió ${keys.map((k) => LABEL[k]).join(', ')}`);
-  const notion = await pushPiece(cur.id, keys);
+  const notion = toNotion ? await pushPiece(cur.id, keys) : { skipped: true };
   res.json({ pieza: await getPiece(cur.id), notion });
 }));
 app.delete('/api/contenidos/piezas/:id', ...staff, wrap(async (req, res) => {
@@ -134,6 +187,23 @@ app.post('/api/contenidos/notion/sincronizar', ...staff, wrap(async (_req, res) 
   res.json({ resultado: await syncNotion(), notion: publicConfig(await notionConfig()) });
 }));
 
+// ───────── Estadísticas: seguidores por canal (las métricas de cada pieza van en la propia pieza) ─────────
+app.get('/api/estadisticas/seguidores', ...staff, wrap(async (_req, res) => {
+  res.json({ seguidores: (await q("select channel, on_date, followers, source from channel_stats where on_date > current_date - 400 order by channel, on_date")).rows });
+}));
+app.post('/api/estadisticas/seguidores', ...staff, wrap(async (req, res) => {
+  const { canales } = await optionsOf();
+  const channel = canales.find((c) => c.toLowerCase() === String(req.body.channel || '').trim().toLowerCase());
+  if (!channel) throw fail(400, 'Canal no válido');
+  const on = String(req.body.on_date || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(on)) throw fail(400, 'Fecha no válida');
+  const n = Number(req.body.followers);
+  if (!Number.isFinite(n) || n < 0 || n > 1e9) throw fail(400, 'Número de seguidores no válido');
+  await q(`insert into channel_stats (channel, on_date, followers, source) values ($1, $2, $3, 'manual')
+           on conflict (channel, on_date) do update set followers = excluded.followers, source = 'manual'`, [channel, on, Math.round(n)]);
+  res.json({ ok: true });
+}));
+
 // ───────── Ajustes (solo administración) ─────────
 app.get('/api/ajustes/notion', ...admins, wrap(async (_req, res) => res.json({ notion: publicConfig(await notionConfig()) })));
 app.put('/api/ajustes/notion', ...admins, wrap(async (req, res) => {
@@ -141,6 +211,24 @@ app.put('/api/ajustes/notion', ...admins, wrap(async (req, res) => {
   res.json({ notion: publicConfig(await notionConfig()) });
 }));
 app.post('/api/ajustes/notion/probar', ...admins, wrap(async (_req, res) => res.json(await testNotion())));
+
+// Correo de cada mañana
+app.get('/api/ajustes/resumen', ...admins, wrap(async (_req, res) => {
+  const cfg = await resumenConfig();
+  const preview = buildResumen(await agenda());
+  res.json({ resumen: cfg, asunto_de_hoy: preview?.subject || null });
+}));
+app.put('/api/ajustes/resumen', ...admins, wrap(async (req, res) => { await saveResumenConfig(req.body); res.json({ resumen: await resumenConfig() }); }));
+app.post('/api/ajustes/resumen/prueba', ...admins, wrap(async (req, res) => {
+  if (tooMany(`resumen:${req.user.id}`, 5, 10 * 60e3)) throw fail(429, 'Demasiadas pruebas seguidas. Espera unos minutos.');
+  res.json(await sendResumen({ to: req.user.email, force: true }));
+}));
+// Vista previa del correo; con ?fecha=AAAA-MM-DD, el de ese día.
+app.get('/api/ajustes/resumen/vista', ...admins, wrap(async (req, res) => {
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(req.query.fecha || '') ? req.query.fecha : undefined;
+  const m = buildResumen(await agenda(fecha));
+  res.type('html').send(m ? m.html : '<p style="font-family:system-ui;padding:20px">Hoy no hay nada que contar: no se mandaría correo.</p>');
+}));
 
 // ───────── Usuarios del equipo (solo administración) ─────────
 const ROLES = ['super_admin', 'admin', 'member'];
@@ -194,4 +282,6 @@ if (!process.env.MARKETING_NO_LISTEN) {
   setInterval(async () => {
     try { if ((await notionConfig()).has_token) await syncNotion(); } catch (e) { console.error('sincronización con Notion:', e.message); }
   }, 10 * 60e3).unref();
+  // Correo de cada mañana: se mira cada minuto si ya es la hora (y si hoy aún no ha salido).
+  setInterval(() => tickResumen().catch((e) => console.error('resumen diario:', e.message)), 60e3).unref();
 }

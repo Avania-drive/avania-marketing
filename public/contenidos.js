@@ -1,6 +1,6 @@
 // Contenidos: tablero por estados, calendario, secuencia de correos y «Mis tareas». Los datos vienen de Postgres;
 // cada cambio se guarda aquí y se sube a Notion si está conectado.
-import { el, api, toast, openModal, askConfirm, icon, today, fmtDay, iso } from './ui.js';
+import { el, api, toast, openModal, askConfirm, askText, icon, today, fmtDay, iso } from './ui.js';
 
 const COL = { 'Vídeo largo': '#e4572e', Short: '#d4537e', Reel: '#7f5af0', Carrusel: '#1d9e75', Post: '#ba7517', Story: '#8a8a8a', 'Post LinkedIn': '#0a66c2', 'Vídeo LinkedIn': '#3b5bdb', Correo: '#0f766e' };
 const col = (f) => COL[f] || '#8a8a8a';
@@ -12,7 +12,7 @@ const st = { canal: '', formato: '', serie: '', buscar: '' };
 try { Object.assign(st, JSON.parse(localStorage.getItem('mk-contenidos-filtros') || '{}'), { buscar: '' }); } catch { /* sin filtros guardados */ }
 let month = new Date(); month.setDate(1);
 
-const saveFilters = () => { try { localStorage.setItem('mk-contenidos-filtros', JSON.stringify({ canal: st.canal, formato: st.formato, serie: st.serie })); } catch { /* sin almacenamiento */ } };
+const saveFilters = () => { try { localStorage.setItem('mk-contenidos-filtros', JSON.stringify({ canal: st.canal, formato: st.formato, serie: st.serie, calVer: st.calVer })); } catch { /* sin almacenamiento */ } };
 const idx = (e) => meta.estados.indexOf(e);
 const byId = (id) => piezas.find((p) => p.id === id);
 const visible = () => {
@@ -21,6 +21,27 @@ const visible = () => {
     && (!b || `${p.title} ${p.my_task || ''} ${p.copy || ''}`.toLowerCase().includes(b)));
 };
 const late = (p) => p.task_on && p.task_on < today() && idx(p.status) < 5;
+// Tarea pendiente: con texto y fecha, y la pieza aún en Idea, Aprobada o Guion (como en «Mis tareas» y el correo).
+const pendingTask = (p) => Boolean(p.my_task && p.task_on && idx(p.status) < 3);
+const addDays = (s, n) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
+export const URG = { atrasada: 'atrasada', hoy: 'para hoy', pronto: 'en 1-2 días', luego: 'más adelante' };
+const urgency = (s) => (s < today() ? 'atrasada' : s === today() ? 'hoy' : s <= addDays(today(), 2) ? 'pronto' : 'luego');
+
+// Avisos arriba del todo: atrasadas, hoy y los 2 próximos días (por si se pueden adelantar).
+function warnings() {
+  const t = piezas.filter((p) => pendingTask(p) && p.task_on <= addDays(today(), 2)).sort((a, b) => (a.task_on < b.task_on ? -1 : 1));
+  if (!t.length) return '';
+  const n = (u) => t.filter((p) => urgency(p.task_on) === u).length;
+  const parts = [n('atrasada') && `${n('atrasada')} atrasada${n('atrasada') > 1 ? 's' : ''}`, n('hoy') && `${n('hoy')} para hoy`, n('pronto') && `${n('pronto')} en los próximos 2 días`].filter(Boolean);
+  const urgent = n('atrasada') || n('hoy');
+  const open = !sessionStorage.getItem('mk-avisos-cerrados');
+  return el('details', { class: `avisos${urgent ? ' urgent' : ''}`, open: open || null, ontoggle: (e) => { try { if (e.target.open) sessionStorage.removeItem('mk-avisos-cerrados'); else sessionStorage.setItem('mk-avisos-cerrados', '1'); } catch { /* sin almacenamiento */ } } },
+    el('summary', {}, el('b', {}, 'Avisos: '), parts.join(' · ')),
+    el('ul', {}, t.map((p) => { const u = urgency(p.task_on); return el('li', { class: `u-${u}` },
+      el('span', { class: 'aw' }, u === 'hoy' ? 'Hoy' : fmtDay(p.task_on)),
+      el('button', { type: 'button', class: 'linkish', onclick: () => openPiece(p) }, p.my_task), el('span', { class: 'muted' }, ` · ${p.title}`),
+      el('button', { type: 'button', class: 'btn ghost small', title: `Hecha: pasa la pieza a ${meta.estados[idx(p.status) + 1]}`, onclick: () => move(p, 1) }, 'Hecha')); })));
+}
 const chip = (f) => el('span', { class: 'fchip', style: `--c:${col(f)}` }, f || 'Sin formato');
 
 async function load() {
@@ -60,7 +81,7 @@ function draw() {
     (st.canal || st.formato || st.serie || st.buscar) ? el('button', { type: 'button', class: 'btn ghost small', onclick: () => { Object.assign(st, { canal: '', formato: '', serie: '', buscar: '' }); saveFilters(); draw(); } }, 'Quitar filtros') : '');
   const legend = el('div', { class: 'legend', 'aria-label': 'Colores por formato' }, used.map((f) => el('span', {}, el('i', { style: `background:${col(f)}` }), f)));
   const body = current === 'calendario' ? calendar() : current === 'correos' ? emails() : current === 'tareas' ? tasks() : board();
-  root.replaceChildren(head, tabs, filters, current === 'correos' ? '' : legend, body);
+  root.replaceChildren(head, warnings(), tabs, filters, current === 'correos' || current === 'calendario' ? '' : legend, body);
 }
 
 async function sync(e) {
@@ -121,27 +142,44 @@ function board() {
 }
 
 // ───────── Calendario ─────────
-const ev = (p, cls = '') => el('button', { type: 'button', class: `ev ${cls}`, style: `--c:${col(p.format)}`, title: `${p.status} · ${p.title}`, onclick: () => openPiece(p) }, el('b', {}, p.status), ' ', p.title);
+// Publicaciones: color del formato. Tareas: color según lo urgentes que son.
+const ev = (p, cls = '') => el('button', { type: 'button', class: `ev pub ${cls}`, style: `--c:${col(p.format)}`, title: `Se publica · ${p.format || ''} · ${p.status} · ${p.title}`, onclick: () => openPiece(p) }, el('b', {}, 'Sale'), ' ', p.title);
+const evTask = (p, cls = '') => {
+  const u = urgency(p.task_on);
+  return el('button', { type: 'button', class: `ev task-ev u-${u} ${cls}`, title: `Tarea (${URG[u]}) · ${p.my_task} · ${p.title}`, onclick: () => openPiece(p) },
+    el('span', { class: 'evl' }, el('b', {}, 'Tarea'), ' ', p.my_task), el('span', { class: 'evl evsub' }, p.title));
+};
 function calendar() {
   const v = visible(), y = month.getFullYear(), m = month.getMonth();
+  const showPub = st.calVer !== 'tareas', showTask = st.calVer !== 'pub';
   const first = new Date(y, m, 1), start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
   const cells = [], agenda = [];
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i);
     if (i === 35 && d.getMonth() !== m) break;
-    const s = iso(d), list = v.filter((p) => p.publish_on === s);
-    cells.push(el('div', { class: `day${d.getMonth() !== m ? ' out' : ''}${s === today() ? ' today' : ''}` }, el('div', { class: 'n' }, d.getDate()), list.map((p) => ev(p))));
-    if (d.getMonth() === m && list.length) agenda.push(el('div', { class: `aday${s === today() ? ' today' : ''}` }, el('div', { class: 'ad' }, d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' })), el('div', {}, list.map((p) => ev(p, 'wrap')))));
+    const s = iso(d);
+    const tk = showTask ? v.filter((p) => pendingTask(p) && p.task_on === s) : [];
+    const pb = showPub ? v.filter((p) => p.publish_on === s) : [];
+    const items = (wrap) => [...tk.map((p) => evTask(p, wrap)), ...pb.map((p) => ev(p, wrap))];
+    cells.push(el('div', { class: `day${d.getMonth() !== m ? ' out' : ''}${s === today() ? ' today' : ''}` }, el('div', { class: 'n' }, d.getDate()), items('')));
+    if (d.getMonth() === m && (tk.length || pb.length)) agenda.push(el('div', { class: `aday${s === today() ? ' today' : ''}` }, el('div', { class: 'ad' }, s === today() ? 'Hoy' : d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric' })), el('div', {}, items('wrap'))));
   }
   const none = v.filter((p) => !p.publish_on && !['Publicado', 'Revisado'].includes(p.status));
   const go = (n) => { if (n === 0) { month = new Date(); month.setDate(1); } else month.setMonth(month.getMonth() + n); draw(); };
+  const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'Qué ver en el calendario' }, [['todo', 'Todo'], ['tareas', 'Mis tareas'], ['pub', 'Publicaciones']].map(([k, t]) =>
+    el('button', { type: 'button', class: (st.calVer || 'todo') === k ? 'on' : '', 'aria-pressed': String((st.calVer || 'todo') === k), onclick: () => { st.calVer = k; saveFilters(); draw(); } }, t)));
+  const key = el('div', { class: 'legend callegend' },
+    showTask ? Object.entries(URG).map(([k, t]) => el('span', {}, el('i', { class: `u-${k}` }), `Tarea ${t}`)) : '',
+    showPub ? el('span', {}, el('i', { class: 'pubkey' }), 'Se publica (color del formato)') : '');
   return el('div', {},
     el('div', { class: 'calhead' }, el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Mes anterior', onclick: () => go(-1) }, '←'),
       el('h2', {}, (([m0, ...r]) => m0.toUpperCase() + r.join(''))(first.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }))),
+      seg,
       el('button', { type: 'button', class: 'btn ghost small', onclick: () => go(0) }, 'Hoy'), el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Mes siguiente', onclick: () => go(1) }, '→')),
+    key,
     el('div', { class: 'cal' }, ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => el('div', { class: 'dow' }, d)), cells),
-    el('div', { class: 'agenda' }, agenda.length ? agenda : el('p', { class: 'muted' }, 'Nada que publicar este mes.')),
-    el('div', { class: 'tray' }, el('h2', {}, `Sin fecha (${none.length})`), el('div', { class: 'list' }, none.map((p) => ev(p, 'wrap')))));
+    el('div', { class: 'agenda' }, agenda.length ? agenda : el('p', { class: 'muted' }, 'Nada este mes.')),
+    showPub ? el('div', { class: 'tray' }, el('h2', {}, `Sin fecha de publicación (${none.length})`), el('div', { class: 'list' }, none.map((p) => el('button', { type: 'button', class: 'ev pub wrap', style: `--c:${col(p.format)}`, onclick: () => openPiece(p) }, el('b', {}, p.status), ' ', p.title)))) : '');
 }
 
 // ───────── Correos ─────────
@@ -172,7 +210,7 @@ function tasks() {
   const dated = v.filter((p) => p.task_on).sort((a, b) => (a.task_on < b.task_on ? -1 : 1)), undated = v.filter((p) => !p.task_on);
   const row = (p) => {
     const next = meta.estados[idx(p.status) + 1];
-    return el('div', { class: 'tr' }, el('div', { class: 'when' + (p.task_on && p.task_on < today() ? ' late' : '') }, p.task_on ? (p.task_on === today() ? 'Hoy' : fmtDay(p.task_on)) : '—'),
+    return el('div', { class: 'tr' }, el('div', { class: `when${p.task_on ? ` u-${urgency(p.task_on)}` : ''}` },p.task_on ? (p.task_on === today() ? 'Hoy' : fmtDay(p.task_on)) : '—'),
       el('div', { class: 'grow' }, el('div', { class: 'what' }, p.my_task),
         el('div', { class: 'meta' }, chip(p.format), ' ', el('button', { type: 'button', class: 'linkish', onclick: () => openPiece(p) }, p.title), ` · ${p.status}`)),
       el('button', { type: 'button', class: 'btn ghost small', title: `Hecha: pasa la pieza a ${next}`, onclick: () => move(p, 1) }, `Hecha → ${next}`));
@@ -192,6 +230,27 @@ function openPiece(p) {
   const inp = (key, type = 'text', attrs = {}) => el('input', { type, value: v[key] ?? '', ...attrs });
   const sel = (key, list, empty = '—') => el('select', {}, empty != null ? el('option', { value: '' }, empty) : '', list.map((o) => el('option', { value: o, selected: v[key] === o }, o)));
   const area = (key, rows = 3) => { const t = el('textarea', { rows }); t.value = v[key] ?? ''; return t; };
+  // Desplegable con «+ Nuevo canal…» / «+ Nueva serie…» al final: lo crea y lo deja elegido.
+  const NEW = '__nuevo__';
+  const newable = (key, kind, list) => {
+    const s = sel(key, list);
+    const isCanal = kind === 'canal';
+    s.append(el('option', { value: NEW }, isCanal ? '+ Nuevo canal…' : '+ Nueva serie…'));
+    let prev = s.value;
+    s.addEventListener('change', async () => {
+      if (s.value !== NEW) { prev = s.value; return; }
+      s.value = prev;
+      const o = await askText({ title: isCanal ? 'Nuevo canal' : 'Nueva serie', label: 'Nombre', ok: 'Crear',
+        hint: isCanal ? 'Por ejemplo: TikTok, YouTube Avania Clinical Shorts…' : 'Aparecerá para todas las piezas.',
+        save: (name) => api('POST', '/api/contenidos/opciones', { kind, name }).then((r) => r.opcion) });
+      if (!o) return;
+      list.push(o.name);
+      s.insertBefore(el('option', { value: o.name }, o.name), s.lastElementChild);
+      s.value = prev = o.name;
+      toast(`${isCanal ? 'Canal' : 'Serie'} «${o.name}» creado${isCanal ? '' : 'a'}. Guarda la ficha para asignarlo${isCanal ? '' : 'a'}.`);
+    });
+    return s;
+  };
   const parents = piezas.filter((x) => x.id !== v.id && x.format !== 'Correo').sort((a, b) => (a.title < b.title ? -1 : 1));
   const parentSel = el('select', {}, el('option', { value: '' }, '— Ninguna —'), parents.map((x) => el('option', { value: x.id, selected: v.parent_id === x.id }, x.title.length > 90 ? x.title.slice(0, 88) + '…' : x.title)));
   const kids = p ? piezas.filter((x) => x.parent_id === p.id) : [];
@@ -235,8 +294,8 @@ function openPiece(p) {
       field('title', 'Título', inp('title', 'text', { required: true, 'data-autofocus': '' }), true),
       field('status', 'Estado', sel('status', meta.estados, null)),
       field('format', 'Formato', sel('format', meta.formatos)),
-      field('channel', 'Canal', sel('channel', meta.canales)),
-      field('series', 'Serie', sel('series', meta.series)),
+      field('channel', 'Canal', newable('channel', 'canal', meta.canales)),
+      field('series', 'Serie', newable('series', 'serie', meta.series)),
       field('publish_on', 'Fecha de publicación', inp('publish_on', 'date')),
       el('div', { class: 'pf' }, el('label', { for: 'pz-parent' }, 'Sale de'), Object.assign(parentSel, { id: 'pz-parent' })),
       field('my_task', 'Mi tarea (lo siguiente que hay que hacer)', inp('my_task'), true),

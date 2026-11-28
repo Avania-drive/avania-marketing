@@ -1,6 +1,7 @@
 // Avania Marketing: entrada, menú lateral (igual que Space y Setex) y rutas. Cada aplicación vive en su propio archivo.
 import { el, api, toast, openModal, icon } from './ui.js';
 import * as contenidos from './contenidos.js';
+import * as estadisticas from './estadisticas.js';
 import { usuariosView, ajustesView } from './admin.js';
 
 const app = document.getElementById('app');
@@ -110,7 +111,8 @@ function shell() {
       link('#/contenidos/tablero', 'contenidos', 'Contenidos'),
       el('div', { class: 'av-sub', 'data-of': 'contenidos' },
         link('#/contenidos/tablero', '', 'Tablero'), link('#/contenidos/calendario', '', 'Calendario'),
-        link('#/contenidos/correos', '', 'Correos'), link('#/contenidos/tareas', '', 'Mis tareas'))),
+        link('#/contenidos/correos', '', 'Correos'), link('#/contenidos/tareas', '', 'Mis tareas')),
+      link('#/estadisticas', 'estadisticas', 'Estadísticas')),
     el('span', { class: 'av-grow' }),
     el('div', { class: 'av-foot' },
       isAdmin() ? el('nav', { class: 'main-nav', 'aria-label': 'Administración' }, el('div', { class: 'av-cap' }, 'Administración'),
@@ -120,6 +122,17 @@ function shell() {
   app.replaceChildren(skip, el('div', { class: 'av-app' }, side, el('div', { class: 'av-content' },
     el('header', { class: 'av-top' }, el('button', { class: 'btn ghost small', 'aria-label': 'Menú', onclick: () => document.body.classList.toggle('av-open') }, '☰'), brand()), view),
   el('div', { class: 'av-scrim', 'aria-hidden': 'true', onclick: () => document.body.classList.remove('av-open') })));
+}
+// Número junto a «Contenidos» en el menú: tareas atrasadas (rojo) o para hoy (naranja).
+async function navBadge() {
+  try {
+    const a = await api('GET', '/api/contenidos/avisos');
+    const nav = document.querySelector('.av-side .main-nav > .av-nav[data-h="#/contenidos/tablero"]');
+    if (!nav) return;
+    nav.querySelector('.navbadge')?.remove();
+    const n = a.atrasadas.length + a.hoy.length;
+    if (n) nav.append(el('span', { class: `navbadge${a.atrasadas.length ? '' : ' soft'}`, title: `${a.atrasadas.length} atrasadas · ${a.hoy.length} para hoy`, 'aria-label': `${n} tareas atrasadas o para hoy` }, String(n)));
+  } catch { /* sin avisos */ }
 }
 function markNav() {
   const h = location.hash;
@@ -135,12 +148,20 @@ function markNav() {
 
 // ───────── Portada: las aplicaciones ─────────
 async function inicioView() {
-  const { apps } = await api('GET', '/api/apps');
+  const [{ apps }, av] = await Promise.all([api('GET', '/api/apps'), api('GET', '/api/contenidos/avisos').catch(() => null)]);
   const hora = new Date().getHours();
+  const fmt = (s) => new Date(`${s}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+  const line = (p, cls, when) => el('li', { class: cls }, el('span', { class: 'aw' }, when), el('a', { href: '#/contenidos/tareas' }, p.my_task), el('span', { class: 'muted' }, ` · ${p.title}`));
+  const pub = (p) => el('li', {}, el('span', { class: 'aw' }, p.publish_on === av.today ? 'Hoy' : fmt(p.publish_on)), el('a', { href: '#/contenidos/calendario' }, `Se publica: ${p.title}`), el('span', { class: 'muted' }, ` · ${p.format || ''} · ${p.status}`));
+  const hayTareas = av && (av.atrasadas.length || av.hoy.length || av.proximas.length);
+  const avisos = av ? el('div', { class: `avisos home${av.atrasadas.length || av.hoy.length ? ' urgent' : ''}` },
+    el('div', { class: 'row' }, el('b', { class: 'grow' }, hayTareas ? 'Tus tareas de Contenidos' : 'Sin tareas para hoy ni para los próximos 2 días'), el('a', { class: 'btn ghost small', href: '#/contenidos/calendario' }, 'Ver calendario')),
+    (hayTareas || av.salen.length) ? el('ul', {}, av.atrasadas.map((p) => line(p, 'u-atrasada', fmt(p.task_on))), av.hoy.map((p) => line(p, 'u-hoy', 'Hoy')), av.proximas.map((p) => line(p, 'u-pronto', fmt(p.task_on))), av.salen.map(pub)) : '') : '';
   return [
     el('div', { class: 'pagehead' }, el('h1', {}, `${hora < 14 ? 'Buenos días' : hora < 21 ? 'Buenas tardes' : 'Buenas noches'}${me.name ? `, ${me.name.split(' ')[0]}` : ''}`)),
     el('p', { class: 'muted' }, 'Las aplicaciones de marketing de AVANIA, en un solo sitio.'),
-    el('div', { class: 'appgrid' }, apps.map((a) => el('a', { class: 'card appcard', href: `#/${a.slug}/tablero` },
+    avisos,
+    el('div', { class: 'appgrid' }, apps.map((a) => el('a', { class: 'card appcard', href: a.slug === 'contenidos' ? '#/contenidos/tablero' : `#/${a.slug}` },
       el('span', { class: 'appic' }, icon(a.slug)), el('b', {}, a.name), el('span', { class: 'muted' }, a.description))),
     el('div', { class: 'card appcard soon', 'aria-disabled': 'true' }, el('span', { class: 'appic' }, icon('mas')), el('b', {}, 'Próximas aplicaciones'), el('span', { class: 'muted' }, 'Aquí irán apareciendo las siguientes.'))),
   ];
@@ -149,12 +170,14 @@ async function inicioView() {
 async function route() {
   document.body.classList.remove('av-open');
   markNav();
+  navBadge();
   const [, a, b] = location.hash.split('/');
   const ctx = { me, isAdmin: isAdmin() };
   try {
     let nodes;
     if (a === 'inicio') nodes = await inicioView();
     else if (a === 'contenidos') nodes = await contenidos.render(b || 'tablero', ctx);
+    else if (a === 'estadisticas') nodes = await estadisticas.render(ctx);
     else if (a === 'usuarios' && isAdmin()) nodes = await usuariosView(ctx);
     else if (a === 'ajustes' && isAdmin()) nodes = await ajustesView(ctx);
     else if (a === 'contrasena') nodes = [el('div', { class: 'narrow' }, passwordView(false))];

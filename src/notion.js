@@ -5,6 +5,7 @@
 import { q } from './db.js';
 import { encryptSecret, decryptSecret } from './crypto.js';
 import { fromNotionPage, toNotionProps, MAP } from './pieces.js';
+import { addMissingOptions } from './options.js';
 
 export const DEFAULT_DATA_SOURCE = '424e76e6-16b3-81cf-960b-000b9e3b97f5';
 const API = 'https://api.notion.com/v1';
@@ -119,6 +120,7 @@ async function doSync() {
     // Lo que se borró en Notion se archiva aquí (no se borra).
     const gone = await q('update pieces set archived = true, updated_at = now() where notion_id is not null and not archived and not notion_pending and not (notion_id = any($1::text[]))', [[...seen]]);
     res.archivadas = gone.rowCount;
+    await addMissingOptions();   // un canal o una serie nuevos creados en Notion pasan a las listas
     await setValue({ last_sync: new Date().toISOString(), last_error: null, last_result: res });
     return res;
   } catch (e) {

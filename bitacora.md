@@ -18,3 +18,24 @@
   y el proyecto está en un `Avania-Marketing` nuevo y privado, con su propia clave de despliegue. Copia del repo de la
   web en `/root/backups/avania-marketing-lovable-repo.git`.
 - Pendiente: que Pascual ejecute `scripts/preparar.sh` y conectar Notion en Ajustes.
+
+## 28-nov-2026 (tarde) · Canales y series, calendario con tareas, avisos, correo diario y Estadísticas
+
+- Canales y series editables (tabla `options`, sql/002): «+ Nuevo canal/serie…» al final del desplegable de la ficha
+  (todo el equipo) y sección en Ajustes para añadir, renombrar (cambia también las piezas) y borrar si nadie lo usa.
+  Lo nuevo que llegue de Notion entra solo en las listas. Mayúsculas indiferentes («instagram» = «Instagram»).
+- Calendario: además de lo que se publica (color del formato), las tareas pendientes («Mi tarea» con fecha, pieza en
+  Idea/Aprobada/Guion) con color por urgencia: atrasada, hoy, 1-2 días, más adelante. Selector Todo/Mis tareas/Publicaciones.
+- Avisos: franja arriba en Contenidos (atrasadas, hoy y 2 próximos días, con botón «Hecha»), número rojo/naranja junto a
+  «Contenidos» en el menú y resumen en Inicio.
+- Correo de cada mañana (`src/resumen.js`): atrasadas, hoy, lo que se publica y los 2 días siguientes. Ajustes: activo,
+  hora (08:00), destinatarios (vacío = superadministradores), fines de semana, vista previa (`?fecha=`) y prueba.
+  Si no hay nada que contar no se manda; si falla, reintenta a los 30 min. Usa el buzón SMTP de Setex: falta que Pascual
+  ejecute `scripts/correo.sh` (copia SMTP_* sin enseñarlos y reinicia).
+- Estadísticas (app nueva, sql/003): cifras, comparación por canal, tabla por pieza ordenable, seguidores por canal
+  (`channel_stats`). Métricas nuevas por pieza (impresiones, reacciones, comentarios, compartidos, clics, minutos vistos),
+  a mano por ahora; no se suben a Notion.
+- Revisado el «calendario vacío»: con los datos reales (copia de solo lectura) sí salen las publicaciones; noviembre no
+  tiene tareas pendientes y la próxima es el 2-dic.
+- Notion: la integración «Conectar Avania Marketing» da 404 porque la base no está compartida con ella.
+- Pruebas: 78 bien. Probado en Chromium (escritorio, móvil y oscuro). Migraciones 002 y 003 aplicadas; reiniciado.
