@@ -14,6 +14,8 @@ await migrate(() => {});
 // Notion simulado: ninguna llamada sale a internet.
 const realFetch = globalThis.fetch;
 const notionCalls = [];
+const zernioCalls = [];
+let zernioSinPlan = true;
 globalThis.fetch = async (url, opts = {}) => {
   if (String(url).startsWith('https://api.notion.com')) {
     notionCalls.push({ url: String(url), method: opts.method, body: opts.body ? JSON.parse(opts.body) : null });
@@ -26,10 +28,27 @@ globalThis.fetch = async (url, opts = {}) => {
   }
   if (String(url).startsWith('https://zernio.com')) {
     const auth = opts.headers?.Authorization || '';
+    zernioCalls.push(String(url));
     if (auth !== 'Bearer sk_prueba_0123456789abcdefghij') return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
-    if (url.endsWith('/profiles')) return new Response(JSON.stringify({ profiles: [{ _id: 'p1', name: 'Avania Marketing' }] }), { status: 200 });
-    if (url.endsWith('/accounts')) return new Response(JSON.stringify({ accounts: [{ _id: 'a1', platform: 'linkedin', displayName: 'AVANIA' }, { _id: 'a2', platform: 'youtube', displayName: 'Avania Clinical' }, { _id: 'a3', platform: 'whatsapp', displayName: 'no cuenta' }] }), { status: 200 });
-    if (url.includes('/analytics')) return new Response(JSON.stringify({ error: 'analytics_addon_required' }), { status: 402 });
+    const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st });
+    if (url.endsWith('/profiles')) return J({ profiles: [{ _id: 'p1', name: 'Default' }, { _id: 'p2', name: 'setex-cliente-1' }] });
+    if (url.endsWith('/accounts')) return J({ accounts: [
+      { _id: 'a1', platform: 'linkedin', displayName: 'AVANIA', profileId: 'p1' },
+      { _id: 'a2', platform: 'youtube', displayName: 'Avania Clinical', profileId: { _id: 'p1' } },
+      { _id: 'a3', platform: 'whatsapp', displayName: 'no cuenta', profileId: 'p1' },
+      { _id: 'c1', platform: 'instagram', displayName: 'Clínica cliente', profileId: 'p2' }] });
+    if (url.includes('/accounts/follower-stats')) {
+      const id = new URL(url).searchParams.get('accountIds');
+      return J({ accounts: [{ _id: id, currentFollowers: 1200 }], stats: { [id]: [{ date: '2026-10-01', followers: 1000 }, { date: '2026-11-27', followers: 1200 }] } });
+    }
+    if (url.includes('/analytics')) {
+      if (zernioSinPlan) return J({ error: 'analytics_addon_required' }, 402);
+      const id = new URL(url).searchParams.get('accountId');
+      if (id === 'c1') return J({ posts: [{ _id: 'pc', platformPostUrl: 'https://instagram.com/p/CLIENTE' }] });
+      if (id === 'a2') return J({ posts: [{ _id: 'y1', publishedAt: '2026-11-20T10:00:00Z', platformPostUrl: 'https://www.youtube.com/watch?v=abcdefghijk', content: 'Vídeo', analytics: { views: 900, likes: 40, comments: 5 } }], pagination: { total: 1 } });
+      if (id === 'a1') return J({ posts: [{ _id: 'l1', publishedAt: '2026-11-25T10:00:00Z', platformPostUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:7300000000000000001/', content: 'Post', analytics: { impressions: 5000, likes: 80, comments: 12, shares: 3, clicks: 40 } }], pagination: { total: 1 } });
+      return J({ posts: [] });
+    }
     return new Response('{}', { status: 404 });
   }
   return realFetch(url, opts);
@@ -181,17 +200,43 @@ ok('un cambio se sube al momento', r.j.notion?.ok === true && !r.j.pieza.notion_
 ok('la subida lleva solo el campo cambiado', Object.keys(notionCalls.at(-1).body.properties).join() === 'Mi tarea');
 
 console.log('Zernio (simulado)');
+const { postKey } = await import('../src/zernio.js');
+ok('clave de enlace YouTube', postKey('https://youtu.be/abcdefghijk?t=3') === postKey('https://www.youtube.com/watch?v=abcdefghijk'));
+ok('clave de enlace LinkedIn', postKey('https://www.linkedin.com/posts/avania_algo-activity-7300000000000000001-AbCd') === postKey('https://www.linkedin.com/feed/update/urn:li:activity:7300000000000000001/'));
 ok('un miembro no ve los ajustes de Zernio', (await ana.call('GET', '/api/ajustes/zernio')).s === 403);
 ok('sin conectar', (await sup.call('GET', '/api/ajustes/zernio')).j.zernio?.has_token === false);
+ok('Estadísticas sin Zernio', (await ana.call('GET', '/api/estadisticas/redes')).j.zernio?.has_token === false);
 ok('clave con mala pinta → 400', (await sup.call('PUT', '/api/ajustes/zernio', { token: 'ntn_otra' })).s === 400);
 ok('clave que Zernio no acepta → 400', (await sup.call('PUT', '/api/ajustes/zernio', { token: 'sk_mala_0123456789abcdefghij' })).s === 200 && (await sup.call('POST', '/api/ajustes/zernio/probar')).s === 400);
 let z = await sup.call('PUT', '/api/ajustes/zernio', { token: 'sk_prueba_0123456789abcdefghij' });
 ok('guarda la clave sin enseñarla', z.j.zernio?.has_token === true && !JSON.stringify(z.j).includes('sk_prueba'));
 ok('cifrada en settings', !(await q("select secret from settings where key = 'zernio'")).rows[0].secret.includes('sk_prueba'));
 z = await sup.call('POST', '/api/ajustes/zernio/probar');
-ok('lista LinkedIn y YouTube (no WhatsApp)', z.j.cuentas?.map((c) => c.plataforma).join() === 'LinkedIn,YouTube', JSON.stringify(z.j));
+ok('lista LinkedIn y YouTube de AVANIA (ni WhatsApp ni el cliente)', z.j.cuentas?.map((c) => c.plataforma).join() === 'LinkedIn,YouTube', JSON.stringify(z.j));
+ok('cuenta los perfiles y cuentas de clientes', z.j.perfiles_de_clientes === 1 && z.j.cuentas_de_clientes === 1);
 ok('detecta plan sin estadísticas (402)', z.j.estadisticas === false);
-ok('guarda la última comprobación', (await sup.call('GET', '/api/ajustes/zernio')).j.zernio.last_test?.perfiles?.[0] === 'Avania Marketing');
+ok('sincronizar sin plan → error claro', (await ana.call('POST', '/api/estadisticas/redes/sincronizar')).s === 409);
+zernioSinPlan = false;
+let cu = (await sup.call('GET', '/api/ajustes/zernio/cuentas')).j.cuentas;
+ok('cuentas guardadas: solo las de AVANIA', cu.map((a) => a.id).sort().join() === 'a1,a2', JSON.stringify(cu));
+ok('LinkedIn va solo al canal LinkedIn', cu.find((a) => a.id === 'a1').channel === 'LinkedIn');
+ok('YouTube con dos canales posibles: sin canal', cu.find((a) => a.id === 'a2').channel === null);
+ok('un miembro no cambia cuentas', (await ana.call('PATCH', '/api/ajustes/zernio/cuentas/a2', { channel: 'YouTube Avania Clinical' })).s === 403);
+ok('canal no válido → 400', (await sup.call('PATCH', '/api/ajustes/zernio/cuentas/a2', { channel: 'Nada' })).s === 400);
+ok('elige canal', (await sup.call('PATCH', '/api/ajustes/zernio/cuentas/a2', { channel: 'YouTube Avania Clinical' })).j.cuentas.find((a) => a.id === 'a2').channel === 'YouTube Avania Clinical');
+// Pieza con el enlace del vídeo (otra forma de escribirlo) para comprobar que se enlaza.
+const pz = (await ana.call('POST', '/api/contenidos/piezas', { title: 'Vídeo de prueba Zernio', status: 'Publicado', published_url: 'https://youtu.be/abcdefghijk', publish_on: '2026-11-20' })).j.pieza;
+let sy = await ana.call('POST', '/api/estadisticas/redes/sincronizar');
+ok('sincroniza 2 cuentas y 2 publicaciones', sy.j.resultado?.cuentas === 2 && sy.j.resultado?.publicaciones === 2, JSON.stringify(sy.j));
+ok('nunca pide datos de la cuenta del cliente', !zernioCalls.some((u) => /c1/.test(u)));
+ok('no guarda nada del cliente', (await q("select count(*)::int as n from social_posts where id = 'pc' or account_id = 'c1'")).rows[0].n === 0);
+const pz2 = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas.find((p) => p.id === pz.id);
+ok('la pieza recibe las vistas del vídeo', pz2.views === 900 && pz2.reactions === 40 && pz2.stats_source === 'youtube', JSON.stringify(pz2));
+let rd = (await ana.call('GET', '/api/estadisticas/redes')).j;
+ok('redes: cuentas con seguidores y crecimiento', rd.cuentas.length === 2 && rd.cuentas[0].followers === 1200);
+ok('redes: publicaciones con la pieza enlazada', rd.posts.find((p) => p.id === 'y1')?.piece_title === 'Vídeo de prueba Zernio');
+ok('seguidores en «Por canal»', (await ana.call('GET', '/api/estadisticas/seguidores')).j.seguidores.some((x) => x.channel === 'LinkedIn' && x.followers === 1200 && x.source === 'zernio'));
+ok('dejar de leer una cuenta', (await sup.call('PATCH', '/api/ajustes/zernio/cuentas/a1', { leer: false })).s === 200 && (await ana.call('GET', '/api/estadisticas/redes')).j.cuentas.length === 1);
 ok('desconectar', (await sup.call('PUT', '/api/ajustes/zernio', { token: '' })).j.zernio.has_token === false);
 
 console.log('Paso a/desde Notion');

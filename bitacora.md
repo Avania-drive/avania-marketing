@@ -49,3 +49,17 @@
   Avisa si la clave ve más de un perfil (debe ser una limitada al perfil «Avania Marketing», de solo lectura).
 - Todavía no lee estadísticas: eso va en el siguiente paso, cuando estén conectadas las cuentas.
 - Pruebas: 88 bien (Zernio simulado, sin salir a internet). Probado en Chromium, escritorio 1360 y móvil 390.
+
+## 28-nov-2026 (noche) · Estadísticas automáticas desde Zernio
+
+- Pascual pega una clave de Zernio que ve todo el equipo (también 6 perfiles de clientes de Avania Setex) y decide dejarla.
+  Por eso el código **nunca lee ni guarda** cuentas de perfiles `setex-…` ni de perfiles que no reconoce (probado).
+- sql/004: `social_accounts` (qué cuentas se leen y a qué canal suman), `social_followers` (seguidores por día) y
+  `social_posts` (publicaciones del último año con impresiones, vistas, reacciones, comentarios, compartidos, clics).
+- `syncZernio` cada 6 horas y con «Traer de Zernio» en Estadísticas. Los seguidores pasan a «Por canal» (fuente zernio)
+  y, si el «Enlace publicado» de una pieza coincide con una publicación (YouTube por id, LinkedIn por número de actividad,
+  Instagram por código), sus cifras pasan a la pieza (contactos y retención no se tocan).
+- Estadísticas: bloque «Redes» con una tarjeta por cuenta (seguidores y variación a 30 días, publicaciones, impresiones
+  o vistas, interacciones, mejor publicación) y las 10 publicaciones con más interacción del periodo.
+- Ajustes → Zernio: tabla «Qué cuentas se leen» con canal y interruptor por cuenta.
+- Pruebas: 106 bien. Probado en Chromium (escritorio 1360 y móvil 390).

@@ -10,7 +10,7 @@ import { COOKIE, parseCookies, createSession, clearCookie, loadSession, requireU
 import { ESTADOS, FORMATOS, RESULTADOS, FIELDS, METRICS, EXTRA_METRICS, cleanPiece, isUuid } from './pieces.js';
 import { notionConfig, publicConfig, saveNotionConfig, testNotion, pushPiece, syncNotion } from './notion.js';
 import { optionsOf, KINDS } from './options.js';
-import { zernioConfig, publicZernio, saveZernioConfig, testZernio } from './zernio.js';
+import { zernioConfig, publicZernio, saveZernioConfig, testZernio, syncZernio, resumenRedes, listaCuentas, cambiarCuenta } from './zernio.js';
 import { agenda } from './agenda.js';
 import { resumenConfig, saveResumenConfig, sendResumen, buildResumen, tickResumen } from './resumen.js';
 
@@ -205,6 +205,15 @@ app.post('/api/estadisticas/seguidores', ...staff, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Redes (Zernio): cuentas, seguidores y publicaciones con sus métricas.
+let zernioEnCurso = null;
+const sincronizarZernio = () => (zernioEnCurso ??= syncZernio().finally(() => { zernioEnCurso = null; }));
+app.get('/api/estadisticas/redes', ...staff, wrap(async (req, res) => {
+  const desde = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.desde || '')) ? req.query.desde : '2000-01-01';
+  res.json({ zernio: publicZernio(await zernioConfig()), ...(await resumenRedes(desde)) });
+}));
+app.post('/api/estadisticas/redes/sincronizar', ...staff, wrap(async (_req, res) => res.json({ resultado: await sincronizarZernio() })));
+
 // ───────── Ajustes (solo administración) ─────────
 app.get('/api/ajustes/notion', ...admins, wrap(async (_req, res) => res.json({ notion: publicConfig(await notionConfig()) })));
 app.put('/api/ajustes/notion', ...admins, wrap(async (req, res) => {
@@ -220,6 +229,8 @@ app.put('/api/ajustes/zernio', ...admins, wrap(async (req, res) => {
   res.json({ zernio: publicZernio(await zernioConfig()) });
 }));
 app.post('/api/ajustes/zernio/probar', ...admins, wrap(async (_req, res) => res.json(await testZernio())));
+app.get('/api/ajustes/zernio/cuentas', ...admins, wrap(async (_req, res) => res.json({ cuentas: await listaCuentas() })));
+app.patch('/api/ajustes/zernio/cuentas/:id', ...admins, wrap(async (req, res) => { await cambiarCuenta(req.params.id, req.body); res.json({ cuentas: await listaCuentas() }); }));
 
 // Correo de cada mañana
 app.get('/api/ajustes/resumen', ...admins, wrap(async (_req, res) => {
@@ -291,6 +302,15 @@ if (!process.env.MARKETING_NO_LISTEN) {
   setInterval(async () => {
     try { if ((await notionConfig()).has_token) await syncNotion(); } catch (e) { console.error('sincronización con Notion:', e.message); }
   }, 10 * 60e3).unref();
+  // Zernio: estadísticas de redes cada 6 horas (y al arrancar, si hace más de 6 horas de la última).
+  const tickZernio = async () => {
+    try {
+      const c = await zernioConfig();
+      if (c.has_token && (!c.last_sync || Date.now() - Date.parse(c.last_sync) > 6 * 3600e3 - 60e3)) await sincronizarZernio();
+    } catch (e) { console.error('estadísticas de Zernio:', e.message); }
+  };
+  setTimeout(tickZernio, 30e3).unref();
+  setInterval(tickZernio, 30 * 60e3).unref();
   // Correo de cada mañana: se mira cada minuto si ya es la hora (y si hoy aún no ha salido).
   setInterval(() => tickResumen().catch((e) => console.error('resumen diario:', e.message)), 60e3).unref();
 }

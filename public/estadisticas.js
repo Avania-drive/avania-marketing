@@ -1,5 +1,4 @@
-// Estadísticas: resultados por canal y por pieza. Por ahora los datos se anotan a mano (botón «Anotar»);
-// cuando se conecten LinkedIn, YouTube e Instagram, rellenarán estos mismos campos.
+// Estadísticas: redes (automático desde Zernio), resultados por canal y por pieza (botón «Anotar» para lo que no llega solo).
 import { el, api, toast, openModal, today, fmtDay } from './ui.js';
 
 const PUBLISHED = ['Publicado', 'Revisado'];
@@ -12,13 +11,13 @@ const hasData = (p) => ['impressions', 'views', 'reactions', 'comments', 'shares
 const PERIODS = [['30', 'Últimos 30 días'], ['90', 'Últimos 90 días'], ['anio', 'Este año'], ['todo', 'Todo']];
 const COMPARE = [['impressions', 'Impresiones'], ['views', 'Vistas'], ['inter', 'Interacciones'], ['contacts', 'Contactos']];
 
-let piezas = [], meta = null, seguidores = [], root = null;
+let piezas = [], meta = null, seguidores = [], redes = null, root = null;
 const st = { periodo: 'todo', canal: '', formato: '', comparar: 'inter', orden: 'publish_on', desc: true };
 try { Object.assign(st, JSON.parse(localStorage.getItem('mk-estadisticas') || '{}')); } catch { /* sin preferencias */ }
 const save = () => { try { localStorage.setItem('mk-estadisticas', JSON.stringify(st)); } catch { /* sin almacenamiento */ } };
 
 export async function render() {
-  [meta, { piezas }, { seguidores }] = await Promise.all([api('GET', '/api/contenidos/meta'), api('GET', '/api/contenidos/piezas'), api('GET', '/api/estadisticas/seguidores')]);
+  [meta, { piezas }, { seguidores }, redes] = await Promise.all([api('GET', '/api/contenidos/meta'), api('GET', '/api/contenidos/piezas'), api('GET', '/api/estadisticas/seguidores'), api('GET', '/api/estadisticas/redes')]);
   root = el('div', { class: 'stats' });
   draw();
   return root;
@@ -52,8 +51,56 @@ function draw() {
   root.replaceChildren(
     el('div', { class: 'pagehead' }, el('div', { class: 'grow' }, el('h1', {}, 'Estadísticas'),
       el('p', { class: 'muted sub' }, 'Resultados de lo publicado, por canal y por pieza.'))),
-    el('div', { class: 'intro' }, el('b', {}, 'De momento los datos se anotan a mano'), ' (botón «Anotar» en cada pieza y en cada canal). Cuando conectemos LinkedIn, YouTube e Instagram se rellenarán solos en estos mismos campos.'),
-    filters, tiles, channelTable(rows), pieceTable(rows));
+    filters, redesSection(), tiles, channelTable(rows), pieceTable(rows));
+}
+
+// ───────── Redes (Zernio) ─────────
+const PLAT = { linkedin: 'LinkedIn', youtube: 'YouTube', instagram: 'Instagram' };
+const interPost = (p) => (Number(p.likes) || 0) + (Number(p.comments) || 0) + (Number(p.shares) || 0);
+const agoText = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60e3); return m < 2 ? 'ahora mismo' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `el ${new Date(iso).toLocaleDateString('es-ES')}`; };
+
+function redesSection() {
+  const z = redes.zernio;
+  if (!z.has_token) return el('div', { class: 'intro' }, el('b', {}, 'Las redes aún no están conectadas.'), ' Un administrador puede conectar Zernio en Ajustes y LinkedIn, YouTube e Instagram se rellenarán solos. Mientras tanto, los datos se anotan a mano con «Anotar».');
+  const d0 = since() === '0000' ? '' : since();
+  const posts = redes.posts.filter((p) => !d0 || String(p.published_at).slice(0, 10) >= d0);
+  const msg = el('span', { class: 'muted', role: 'status' }, z.last_sync ? `Datos de Zernio ${agoText(z.last_sync)}${z.last_error ? ` · falló: ${z.last_error}` : ''}` : 'Todavía no se han traído datos.');
+  const traer = el('button', { type: 'button', class: 'btn ghost small', onclick: async () => {
+    traer.disabled = true; msg.textContent = 'Trayendo de Zernio… (puede tardar un minuto)';
+    try {
+      const { resultado: r } = await api('POST', '/api/estadisticas/redes/sincronizar');
+      [redes, { piezas }, { seguidores }] = await Promise.all([api('GET', '/api/estadisticas/redes'), api('GET', '/api/contenidos/piezas'), api('GET', '/api/estadisticas/seguidores')]);
+      toast(`${r.publicaciones} publicaciones de ${r.cuentas} cuentas${r.piezas ? ` · ${r.piezas} piezas actualizadas` : ''}`); draw();
+    } catch (er) { msg.textContent = er.message; traer.disabled = false; }
+  } }, 'Traer de Zernio');
+  const cards = redes.cuentas.map((a) => {
+    const mine = posts.filter((p) => p.account_id === a.id);
+    const best = [...mine].sort((x, y) => interPost(y) - interPost(x))[0];
+    const yt = a.platform === 'youtube';
+    const stat = (lbl, v) => el('div', {}, el('div', { class: 'lbl' }, lbl), el('div', { class: 'v' }, v));
+    return el('div', { class: 'tile acct' },
+      el('div', { class: 'row nowrap' }, el('span', { class: `pill plat ${a.platform}` }, PLAT[a.platform] || a.platform), el('b', { class: 'grow acctname', title: a.name }, a.name)),
+      el('div', { class: 'acctnums' },
+        stat('Seguidores', [n(a.followers), a.followers_growth != null ? el('span', { class: `delta ${a.followers_growth >= 0 ? 'up' : 'down'}` }, ` ${a.followers_growth >= 0 ? '+' : ''}${n(a.followers_growth)} en 30 días`) : '']),
+        stat('Publicaciones', n(mine.length)),
+        stat(yt ? 'Vistas' : 'Impresiones', n(sum(mine, yt ? 'views' : 'impressions'))),
+        stat('Interacciones', n(mine.reduce((s, p) => s + interPost(p), 0)))),
+      best && interPost(best) ? el('div', { class: 'best muted' }, 'Mejor: ', best.url ? el('a', { href: best.url, target: '_blank', rel: 'noopener' }, best.piece_title || (best.content || 'publicación').slice(0, 70)) : (best.content || '').slice(0, 70), ` · ${n(interPost(best))} interacciones`) : '');
+  });
+  const top = [...posts].sort((x, y) => interPost(y) - interPost(x) || (Number(y.impressions || y.views) || 0) - (Number(x.impressions || x.views) || 0)).slice(0, 10);
+  const acct = Object.fromEntries(redes.cuentas.map((a) => [a.id, a]));
+  return el('section', { class: 'card statcard redes' },
+    el('div', { class: 'row' }, el('h2', { class: 'grow' }, 'Redes'), msg, traer),
+    redes.cuentas.length ? el('div', { class: 'tiles accts' }, cards) : el('p', { class: 'muted' }, 'No hay cuentas que leer. Revisa Ajustes → Zernio.'),
+    top.length ? [el('h3', {}, 'Publicaciones con más interacción en el periodo'),
+      el('div', { class: 'tablewrap' }, el('table', { class: 'stat' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Fecha'), el('th', {}, 'Publicación'), el('th', {}, 'Cuenta'), el('th', { class: 'num' }, 'Impr.'), el('th', { class: 'num' }, 'Vistas'), el('th', { class: 'num' }, 'Reacc.'), el('th', { class: 'num' }, 'Coment.'), el('th', { class: 'num' }, 'Compart.'), el('th', { class: 'num' }, 'Clics'))),
+        el('tbody', {}, top.map((p) => el('tr', {},
+          el('td', { class: 'nowrap' }, fmtDay(String(p.published_at).slice(0, 10))),
+          el('td', { class: 'ptitle' }, p.url ? el('a', { href: p.url, target: '_blank', rel: 'noopener' }, p.piece_title || (p.content || 'Sin texto').slice(0, 90)) : (p.content || '').slice(0, 90), p.piece_title ? el('span', { class: 'pill linked', title: 'Enlazada con una pieza de Contenidos' }, 'Pieza') : ''),
+          el('td', { class: 'nowrap' }, acct[p.account_id]?.name || ''),
+          ['impressions', 'views', 'likes', 'comments', 'shares', 'clicks'].map((k) => el('td', { class: 'num' }, n(p[k]))))))))] : el('p', { class: 'muted' }, 'No hay publicaciones en este periodo.'),
+    el('p', { class: 'muted hint' }, 'Se traen solos cada 6 horas. Si el «Enlace publicado» de una pieza coincide con una publicación, sus cifras pasan a la pieza. LinkedIn personal solo da las publicaciones hechas desde Zernio; YouTube da vistas, no impresiones.'));
 }
 
 // ───────── Por canal ─────────

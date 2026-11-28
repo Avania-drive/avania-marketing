@@ -124,7 +124,18 @@ async function resumenCard() {
 async function zernioCard() {
   const box = el('div');
   const draw = async () => {
-    const { zernio: z } = await api('GET', '/api/ajustes/zernio');
+    const [{ zernio: z }, { cuentas }, { canales }] = await Promise.all([api('GET', '/api/ajustes/zernio'), api('GET', '/api/ajustes/zernio/cuentas'), api('GET', '/api/contenidos/meta')]);
+    const PLAT = { linkedin: 'LinkedIn', youtube: 'YouTube', instagram: 'Instagram' };
+    const patch = async (a, body) => { try { await api('PATCH', `/api/ajustes/zernio/cuentas/${encodeURIComponent(a.id)}`, body); toast('Guardado'); } catch (er) { toast(er.message); draw(); } };
+    const tablaCuentas = cuentas.length ? [el('h3', {}, 'Qué cuentas se leen'),
+      el('p', { class: 'muted' }, 'El canal es el de Contenidos al que suman sus seguidores. Las cuentas de clientes de Avania Setex no aparecen aquí ni se leen nunca.'),
+      el('div', { class: 'tablecard' }, el('table', { class: 'zr-cuentas' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Cuenta'), el('th', {}, 'Canal'), el('th', {}, 'Leer'))),
+        el('tbody', {}, cuentas.map((a) => el('tr', { class: a.leer ? '' : 'off' },
+          el('td', { 'data-l': 'Cuenta' }, el('span', { class: `pill plat ${a.platform}` }, PLAT[a.platform] || a.platform), ' ', el('b', {}, a.name)),
+          el('td', { 'data-l': 'Canal' }, el('select', { 'aria-label': `Canal de ${a.name}`, onchange: (e) => patch(a, { channel: e.target.value }) },
+            el('option', { value: '' }, '— Ninguno —'), canales.map((c) => el('option', { value: c, selected: a.channel === c }, c)))),
+          el('td', { 'data-l': 'Leer' }, el('label', { class: 'av-switch' }, el('input', { type: 'checkbox', checked: a.leer, 'aria-label': `Leer ${a.name}`, onchange: (e) => patch(a, { leer: e.target.checked }) }), el('i'))))))))] : '';
     const token = el('input', { id: 'zr-token', type: 'password', autocomplete: 'off', placeholder: z.has_token ? 'Guardada (escribe otra para cambiarla)' : 'sk_…' });
     const msg = el('div', { class: 'saved', role: 'status' });
     const t = z.last_test;
@@ -146,21 +157,18 @@ async function zernioCard() {
       : el('span', { class: 'pill' }, 'Conectado');
     const resultado = t ? el('div', { class: 'zr-result' },
       el('p', { class: 'muted' }, `Comprobado el ${new Date(t.at).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })}.`),
-      t.perfiles.length > 1 ? el('p', { class: 'intro warn' }, el('b', {}, 'Esta clave ve varios perfiles de Zernio'), ` (${t.perfiles.join(', ')}). Crea una limitada solo al perfil «Avania Marketing» para no mezclar con los clientes de Avania Setex.`) : '',
+      t.perfiles_de_clientes ? el('p', { class: 'intro warn' }, el('b', {}, `Esta clave ve también ${t.perfiles_de_clientes} perfiles de clientes de Avania Setex.`), ' Sus cuentas no se leen ni se guardan, pero lo más seguro es una clave limitada al perfil de AVANIA y de solo lectura.') : '',
       t.estadisticas === false ? el('p', { class: 'intro warn' }, el('b', {}, 'Tu plan de Zernio no incluye estadísticas.'), ' Hay que añadir el extra «Analytics» o pasar a un plan por uso.') : '',
-      el('h3', {}, 'Cuentas conectadas'),
-      t.cuentas.length
-        ? el('ul', { class: 'optlist' }, t.cuentas.map((c) => el('li', {}, el('span', { class: 'pill' }, c.plataforma), el('span', { class: 'grow' }, c.nombre))))
-        : el('p', { class: 'muted' }, 'Todavía no hay ningún LinkedIn, YouTube ni Instagram conectado en ese perfil de Zernio.')) : '';
+      t.cuentas.length ? '' : el('p', { class: 'muted' }, 'Todavía no hay ningún LinkedIn, YouTube ni Instagram de AVANIA conectado en Zernio.')) : '';
     box.replaceChildren(el('form', { class: 'card settings', onsubmit: save },
       el('div', { class: 'row' }, el('h2', { class: 'grow', style: 'margin:0' }, 'Zernio'), estado),
-      el('p', { class: 'muted' }, 'Con Zernio conectado, Estadísticas traerá sola las visualizaciones, interacciones y seguidores de LinkedIn, YouTube e Instagram. De momento solo se guarda y se comprueba la clave; la lectura automática llega después.'),
+      el('p', { class: 'muted' }, 'Con Zernio conectado, Estadísticas traerá sola las visualizaciones, interacciones y seguidores de LinkedIn, YouTube e Instagram. Se traen solas cada 6 horas.'),
       el('ol', { class: 'steps muted' },
         el('li', {}, 'En Zernio, crea un perfil «Avania Marketing» y conecta en él el LinkedIn y los canales de YouTube.'),
         el('li', {}, 'En API keys → Create API key: limítala a ese perfil y déjala de solo lectura. Copia la clave (empieza por sk_).'),
         el('li', {}, 'Pégala aquí y guarda. Se guarda cifrada y no se vuelve a enseñar.')),
       el('label', { for: 'zr-token' }, 'Clave de API de Zernio'), token,
-      resultado, msg,
+      resultado, tablaCuentas, msg,
       el('div', { class: 'row end' },
         z.has_token ? el('button', { type: 'button', class: 'btn ghost danger', onclick: async () => { if (!(await askConfirm({ title: 'Desconectar Zernio', text: 'Se borra la clave guardada. Las estadísticas ya anotadas se quedan.', ok: 'Desconectar', danger: true }))) return; await api('PUT', '/api/ajustes/zernio', { token: '' }); draw(); } }, 'Desconectar') : '',
         el('button', { class: 'btn' }, 'Guardar y comprobar'))));
