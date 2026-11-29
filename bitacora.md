@@ -182,3 +182,14 @@ YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado 
 - Ahora: el calendario siempre abre en «Todo» (el modo ya no se guarda), los filtros guardados que no existen se descartan
   al cargar, y bajo el mes sale «Este mes: N publicaciones y N tareas»; si algo queda escondido, aviso en ámbar con «Ver todo».
 - Probado en Chromium con los datos reales. 143 pruebas bien. Sin reinicio (solo archivos de la página).
+
+## 29-nov-2026 · Familias y pestaña «Cadenas»
+
+- Cada post de LinkedIn y cada vídeo de YouTube es una «familia» con código y color propios (L7 = 7.º post por fecha,
+  V4 = vídeo 4 por su título). Lo que sale de él (correo con el teaser, microvídeo, shorts, reels) lleva el mismo círculo
+  con «↳ L7». Se ve en el calendario, en las tareas, en la ficha y en Correos.
+- Calendario: al pasar el ratón por una pieza se resalta su familia y lo demás se apaga.
+- Pestaña nueva **Cadenas** (también en el menú): por semanas, cada post/vídeo con flechas hacia sus derivadas
+  (día, estado y tarea), y huecos «Falta…» si a un post o vídeo sin publicar le falta su correo, microvídeo o shorts.
+- Ficha: «Este correo anuncia» / «Sale de» con enlace a la pieza madre.
+- Probado en Chromium con los datos reales (1360 y 390). 143 pruebas bien. Sin reinicio.

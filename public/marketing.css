@@ -398,3 +398,41 @@ table.stat td.heat { background: hsl(var(--h) 72% 46% / .17); color: hsl(var(--h
 .calcount { margin: 4px 0 8px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .calcount.hidden-some { color: #b54708; font-weight: 600; background: #fffaeb; border: 1px solid #fedf89; border-radius: 8px; padding: 6px 10px; }
 :root[data-theme="dark"] .calcount.hidden-some { background: #3a2a06; border-color: #6b4a0b; color: #fec84b; }
+/* Familias: código y color compartidos entre un post/vídeo y lo que sale de él (L7, V4…) */
+.fam { --fh: 200; flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 15px; padding: 0 5px; border-radius: 999px;
+  background: hsl(var(--fh) 62% 42%); color: #fff; font: 800 9.5px/1 Inter, system-ui, sans-serif; letter-spacing: .02em; text-transform: none; vertical-align: 1px; }
+.fam.hija { background: hsl(var(--fh) 70% 94%); color: hsl(var(--fh) 62% 32%); box-shadow: inset 0 0 0 1.5px hsl(var(--fh) 62% 42%); }
+:root[data-theme="dark"] .fam.hija { background: hsl(var(--fh) 40% 18%); color: hsl(var(--fh) 80% 75%); }
+.fam.big { min-width: 40px; height: 26px; font-size: 13px; }
+.ev .evsub .fam { margin-right: 2px; }
+/* Al pasar por una pieza, su familia resalta y lo demás se apaga */
+.cal.fam-focus .ev { opacity: .28; transition: opacity .12s; }
+.cal.fam-focus .ev.fam-on { opacity: 1; box-shadow: 0 0 0 2px hsl(var(--fh, 200) 62% 42%); }
+/* Cadenas */
+.cadenas .cadsem { margin-top: 18px; }
+.cadrow { display: flex; gap: 12px; align-items: stretch; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.cadcode { flex: none; width: 46px; display: flex; align-items: flex-start; padding-top: 6px; border-left: 4px solid hsl(var(--fh) 62% 42%); padding-left: 6px; }
+.cadchain { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.cadarrow { color: var(--muted); font-size: 18px; font-weight: 700; }
+.cad { display: flex; flex-direction: column; gap: 2px; width: 196px; text-align: left; font: inherit; color: var(--ink); background: color-mix(in srgb, var(--c) 8%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--c) 30%, var(--line)); border-left: 4px solid var(--c); border-radius: 8px; padding: 7px 9px; cursor: pointer; }
+.cad:hover { background: color-mix(in srgb, var(--c) 16%, var(--panel)); }
+.cad .cadtop .evtop { margin: 0; }
+.cad .caddia { font-size: 11.5px; font-weight: 700; color: var(--ink); text-transform: capitalize; }
+.cad .cadt { font-size: 12.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cad .cadst { font-size: 11px; color: var(--muted); }
+.cad.st-pub { border-left-color: #12805c; } .cad.st-pub .cadst { color: #12805c; font-weight: 600; }
+.cad.st-prog .cadst { color: #0a66c2; font-weight: 600; }
+.cad .cadtask { color: var(--a); font-weight: 600; }
+.cad.falta { cursor: default; background: transparent; border: 1.5px dashed var(--line); border-left: 4px dashed var(--muted); color: var(--muted); }
+@media (max-width: 600px) {
+  .cadrow { flex-direction: column; gap: 6px; } .cadcode { width: auto; padding-top: 0; }
+  .cadchain { flex-direction: column; align-items: stretch; } .cad { width: auto; } .cadarrow { transform: rotate(90deg); align-self: center; line-height: 1; }
+}
+/* Etiqueta de red también dentro de las tarjetas de Cadenas */
+.cad .evtop { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.cad .redb { --rb: #64748b; flex: none; display: inline-grid; place-items: center; min-width: 17px; height: 13px; padding: 0 3px; border-radius: 3px; background: var(--rb); color: #fff; font-style: normal; font-size: 8.5px; font-weight: 800; text-transform: none; line-height: 1; }
+.cad .red-yt .redb { background: #e62117; } .cad .red-yt { color: #c4170e; }
+.cad .red-ig .redb { background: linear-gradient(45deg, #f09433, #dc2743 55%, #bc1888); } .cad .red-ig { color: #c0266b; }
+.cad .red-li .redb { background: #0a66c2; font-family: Georgia, serif; font-size: 9.5px; } .cad .red-li { color: #0a5bb0; }
+.cad .red-mail .redb { background: #7c5cc4; font-size: 9px; } .cad .red-mail { color: #6a4bb3; }

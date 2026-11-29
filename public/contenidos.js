@@ -4,7 +4,7 @@ import { el, api, toast, openModal, askConfirm, askText, icon, today, fmtDay, is
 
 const COL = { 'Vídeo largo': '#e4572e', Short: '#d4537e', Reel: '#7f5af0', Carrusel: '#1d9e75', Post: '#ba7517', Story: '#8a8a8a', 'Post LinkedIn': '#0a66c2', 'Vídeo LinkedIn': '#3b5bdb', Correo: '#0f766e' };
 const col = (f) => COL[f] || '#8a8a8a';
-const VIEWS = [['calendario', 'Calendario'], ['ideas', 'Ideas'], ['tablero', 'Tablero'], ['tareas', 'Tareas'], ['correos', 'Correos']];
+const VIEWS = [['calendario', 'Calendario'], ['cadenas', 'Cadenas'], ['ideas', 'Ideas'], ['tablero', 'Tablero'], ['tareas', 'Tareas'], ['correos', 'Correos']];
 const NOTION = (id) => `https://app.notion.com/p/${id}`;
 
 let meta = null, piezas = [], root = null, current = 'calendario';
@@ -76,6 +76,7 @@ export async function render(view, ctx) {
 
 function draw() {
   if (!root) return;
+  familias();
   const n = meta.notion;
   const pend = piezas.filter((p) => pendingTask(p) && p.task_on <= today()).length;
   const nPend = piezas.filter((p) => p.notion_pending).length;
@@ -98,7 +99,7 @@ function draw() {
   const filters = el('div', { class: 'filters' }, sel('canal', meta.canales, 'Todos los canales'), sel('formato', meta.formatos, 'Todos los formatos'), search,
     (st.canal || st.formato || st.buscar) ? el('button', { type: 'button', class: 'btn ghost small', onclick: () => { Object.assign(st, { canal: '', formato: '', serie: '', buscar: '' }); saveFilters(); draw(); } }, 'Quitar filtros') : '');
   const legend = el('div', { class: 'legend', 'aria-label': 'Colores por formato' }, used.map((f) => el('span', {}, el('i', { style: `background:${col(f)}` }), f)));
-  const body = current === 'calendario' ? calendar() : current === 'correos' ? emails() : current === 'tareas' ? tasks() : current === 'ideas' ? ideas() : board();
+  const body = current === 'calendario' ? calendar() : current === 'correos' ? emails() : current === 'tareas' ? tasks() : current === 'ideas' ? ideas() : current === 'cadenas' ? cadenas() : board();
   root.replaceChildren(head, warnings(), tabs, filters, current === 'tablero' ? legend : '', body);
 }
 
@@ -170,6 +171,39 @@ const PUBLICADA = (p) => ['Publicado', 'Revisado'].includes(p.status);
 const NUMF = new Intl.NumberFormat('es-ES');
 const cifra = (p) => (p.views != null ? `${NUMF.format(p.views)} vistas` : p.impressions != null ? `${NUMF.format(p.impressions)} impr.` : '');
 // Etiqueta encima del título: de qué red y qué tipo de pieza es.
+// ───────── Familias: cada post y cada vídeo con su código y su color; lo que sale de él lleva lo mismo ─────────
+// L7 = 7.º post de LinkedIn (por fecha), V4 = vídeo 4 (el número del título). El color separa familias vecinas.
+let FAM = new Map();
+const MADRES = ['Post LinkedIn', 'Vídeo largo'];
+const porFecha = (a, b) => ((a.publish_on || '9999') < (b.publish_on || '9999') ? -1 : (a.publish_on || '9999') > (b.publish_on || '9999') ? 1 : a.title < b.title ? -1 : 1);
+function familias() {
+  FAM = new Map();
+  const conHijas = new Set(piezas.filter((p) => p.parent_id).map((p) => p.parent_id));
+  const n = {};
+  piezas.filter((p) => MADRES.includes(p.format) || conHijas.has(p.id)).sort(porFecha).forEach((p, i) => {
+    const pre = p.format === 'Vídeo largo' ? 'V' : p.format === 'Post LinkedIn' ? 'L' : p.format === 'Reel' ? 'R' : 'P';
+    n[pre] = (n[pre] || 0) + 1;
+    const num = p.format === 'Vídeo largo' ? /v[ií]deo\s*(\d+)/i.exec(p.title)?.[1] : null;
+    FAM.set(p.id, { code: `${pre}${num ?? n[pre]}`, hue: Math.round((i * 137.508) % 360), madre: p });
+  });
+}
+const famOf = (p) => FAM.get(p.parent_id) || FAM.get(p.id) || null;
+const famBadge = (p) => {
+  const f = famOf(p); if (!f) return '';
+  const hija = f.madre.id !== p.id;
+  return el('span', { class: `fam${hija ? ' hija' : ''}`, style: `--fh:${f.hue}`, title: hija ? `Sale de ${f.code}: ${f.madre.title}` : `${f.code}: ${f.madre.title}` }, hija ? `↳ ${f.code}` : f.code);
+};
+// Al pasar por una pieza del calendario se resalta su familia (y se apaga lo demás).
+const resaltarFamilia = (cont) => {
+  cont.addEventListener('mouseover', (e) => {
+    const k = e.target.closest('[data-fam]')?.dataset.fam;
+    if (k === cont.dataset.focus) return;
+    cont.dataset.focus = k || '';
+    cont.classList.toggle('fam-focus', Boolean(k));
+    cont.querySelectorAll('[data-fam]').forEach((x) => x.classList.toggle('fam-on', x.dataset.fam === k));
+  });
+  cont.addEventListener('mouseleave', () => { cont.dataset.focus = ''; cont.classList.remove('fam-focus'); cont.querySelectorAll('.fam-on').forEach((x) => x.classList.remove('fam-on')); });
+};
 const RED = (p) => {
   const f = p.format || '', c = (p.channel || '').toLowerCase();
   if (f === 'Correo' || c === 'email') return ['mail', '✉', 'Correo'];
@@ -178,8 +212,8 @@ const RED = (p) => {
   if (/v[ií]deo/i.test(f) || c.includes('youtube')) return ['yt', 'YT', f === 'Vídeo largo' ? 'Vídeo YouTube' : (f || 'YouTube')];
   return ['otro', '•', f || 'Sin formato'];
 };
-const redTag = (p) => { const [k, ini, txt] = RED(p); return el('span', { class: `evtop red-${k}` }, el('i', { class: 'redb', 'aria-hidden': 'true' }, ini), txt); };
-const evBtn = (p, cls, extra, title, linea) => el('button', { type: 'button', class: `ev pub ${extra} ${cls}`, style: `--c:${col(p.format)}`, title, onclick: () => openPiece(p) },
+const redTag = (p) => { const [k, ini, txt] = RED(p); return el('span', { class: `evtop red-${k}` }, famBadge(p), el('i', { class: 'redb', 'aria-hidden': 'true' }, ini), txt); };
+const evBtn = (p, cls, extra, title, linea) => el('button', { type: 'button', class: `ev pub ${extra} ${cls}`, style: `--c:${col(p.format)};--fh:${famOf(p)?.hue ?? 200}`, 'data-fam': famOf(p)?.code || null, title, onclick: () => openPiece(p) },
   redTag(p), el('span', { class: 'evl' }, ...linea));
 const ev = (p, cls = '') => {
   if (PUBLICADA(p)) {
@@ -197,8 +231,8 @@ const ev = (p, cls = '') => {
 };
 const evTask = (p, cls = '') => {
   const u = urgency(p.task_on), k = accion(p.my_task);
-  return el('button', { type: 'button', class: `ev task-ev acc-${k}${u === 'atrasada' ? ' late' : ''} ${cls}`, title: `Tarea (${URG[u]}) · ${p.my_task} · ${p.title}`, onclick: () => openPiece(p) },
-    el('span', { class: 'evl' }, el('b', {}, u === 'atrasada' ? '⚠ ' : '', p.my_task)), el('span', { class: 'evl evsub' }, p.title));
+  return el('button', { type: 'button', class: `ev task-ev acc-${k}${u === 'atrasada' ? ' late' : ''} ${cls}`, style: `--fh:${famOf(p)?.hue ?? 200}`, 'data-fam': famOf(p)?.code || null, title: `Tarea (${URG[u]}) · ${p.my_task} · ${p.title}`, onclick: () => openPiece(p) },
+    el('span', { class: 'evl' }, el('b', {}, u === 'atrasada' ? '⚠ ' : '', p.my_task)), el('span', { class: 'evl evsub' }, famBadge(p), ' ', p.title));
 };
 function calendar() {
   const v = visible(), y = month.getFullYear(), m = month.getMonth();
@@ -237,7 +271,7 @@ function calendar() {
       seg,
       el('button', { type: 'button', class: 'btn ghost small', onclick: () => go(0) }, 'Hoy'), el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Mes siguiente', onclick: () => go(1) }, '→')),
     resumenMes, key,
-    el('div', { class: 'cal' }, ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => el('div', { class: 'dow' }, d)), cells),
+    (() => { const c = el('div', { class: 'cal' }, ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => el('div', { class: 'dow' }, d)), cells); resaltarFamilia(c); return c; })(),
     el('div', { class: 'agenda' }, agenda.length ? agenda : el('p', { class: 'muted' }, 'Nada este mes.')),
     showPub ? el('div', { class: 'tray' }, el('h2', {}, `Sin fecha de publicación (${none.length})`), el('div', { class: 'list' }, none.map((p) => el('button', { type: 'button', class: 'ev pub wrap', style: `--c:${col(p.format)}`, onclick: () => openPiece(p) }, redTag(p), el('span', { class: 'evl' }, el('b', {}, p.status), ' ', p.title))))) : '');
 }
@@ -253,7 +287,7 @@ function emails() {
       el('button', { type: 'button', class: 't', onclick: () => openPiece(p) }, String(p.title).replace(/^Correo\s+\d+\s+—\s+/, '')),
       p.copy ? el('div', { class: 'subject' }, 'Asunto: ', el('b', {}, p.copy)) : '',
       el('div', { class: 'meta' }, el('span', { class: 'pill st' }, p.status), p.publish_on ? ` · sale el ${fmtDay(p.publish_on)}` : ' · sin fecha'),
-      vid ? el('div', { class: 'meta' }, 'Anuncia: ', chip(vid.format), ' ', el('button', { type: 'button', class: 'linkish', onclick: () => openPiece(vid) }, vid.title), ` · ${vid.status}`,
+      vid ? el('div', { class: 'meta' }, 'Anuncia: ', famBadge(vid), ' ', chip(vid.format), ' ', el('button', { type: 'button', class: 'linkish', onclick: () => openPiece(vid) }, vid.title), ` · ${vid.status}`,
         idx(vid.status) < 6 && k >= 4 ? el('span', { class: 'late' }, ' · el vídeo aún no está publicado') : '') : el('div', { class: 'meta' }, 'Sin vídeo enlazado'),
       p.my_task ? el('div', { class: 'task' + (late(p) ? ' late' : '') }, p.my_task, p.task_on ? ` · ${fmtDay(p.task_on)}` : '') : '',
       el('div', { class: 'mv' }, k > 0 ? el('button', { type: 'button', class: 'btn ghost small', onclick: () => move(p, -1) }, `← ${meta.estados[k - 1]}`) : el('span'),
@@ -279,6 +313,47 @@ function tasks() {
     el('h2', { class: 'group' }, `Con fecha (${dated.length})`), dated.map(row),
     undated.length ? [el('h2', { class: 'group' }, `Sin fecha (${undated.length})`), undated.map(row)] : '',
     el('p', { class: 'muted note' }, 'Cada pieza lleva la tarea de su paso: escribir, aprobar, grabar, editar, programar… Al marcarla como hecha, la pieza pasa al paso siguiente y le sale sola la tarea nueva (con su fecha, contando hacia atrás desde el día en que se publica).'));
+}
+
+// ───────── Cadenas: cada post y cada vídeo con lo que sale de él, unido con flechas ─────────
+// Post (martes) → correo del artículo (miércoles) → microvídeo (viernes).
+// Vídeo (jueves) → correo con el teaser (jueves) → shorts 1 a 5 (uno al día, al grabarlo).
+const diaCorto = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' }) : 'Sin fecha');
+const lunesDe = (d) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x); };
+function cadenas() {
+  const desde = addDays(today(), -14), v = new Set(visible().map((p) => p.id));
+  const madres = [...FAM.values()].map((f) => f.madre)
+    .filter((m) => (v.has(m.id) || piezas.some((x) => x.parent_id === m.id && v.has(x.id))) && m.status !== 'Idea' && m.publish_on && m.publish_on >= desde).sort(porFecha);
+  const tarjeta = (p) => el('button', { type: 'button', class: `cad st-${PUBLICADA(p) ? 'pub' : p.status === 'Programado' ? 'prog' : 'wip'}`, style: `--c:${col(p.format)}`, onclick: () => openPiece(p) },
+    el('span', { class: 'cadtop' }, redTag(p)),
+    el('span', { class: 'caddia' }, diaCorto(p.publish_on)),
+    el('span', { class: 'cadt' }, p.title),
+    el('span', { class: 'cadst' }, PUBLICADA(p) ? '✓ Publicado' : p.status === 'Programado' ? '⏱ Programado' : p.status, p.my_task && ABIERTA(p) ? el('span', { class: `cadtask acc-${accion(p.my_task)}` }, ` · ${p.my_task}`) : ''));
+  const falta = (txt, nota) => el('div', { class: 'cad falta' }, el('span', { class: 'cadt' }, txt), el('span', { class: 'cadst' }, nota));
+  const flecha = () => el('span', { class: 'cadarrow', 'aria-hidden': 'true' }, '→');
+  let semana = '';
+  const filas = [];
+  for (const m of madres) {
+    const lun = lunesDe(m.publish_on);
+    if (lun !== semana) { semana = lun; filas.push(el('h2', { class: 'group cadsem' }, `Semana del ${new Date(`${lun}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}`)); }
+    const hijas = piezas.filter((x) => x.parent_id === m.id).sort(porFecha);
+    const nodos = [tarjeta(m)];
+    const tiene = (f) => hijas.some((h) => h.format === f);
+    for (const h of hijas) nodos.push(flecha(), tarjeta(h));
+    if (m.format === 'Post LinkedIn' && !PUBLICADA(m)) {
+      if (!tiene('Correo')) nodos.push(flecha(), falta('Falta el correo del artículo', 'Se crea solo al aprobar el post'));
+      if (!tiene('Vídeo LinkedIn')) nodos.push(flecha(), falta('Falta el microvídeo', 'Se crea solo al aprobar el post'));
+    }
+    if (m.format === 'Vídeo largo') {
+      if (!tiene('Correo') && !PUBLICADA(m)) nodos.push(flecha(), falta('Falta el correo con el teaser', 'Se crea solo al aprobar el vídeo'));
+      if (!tiene('Short') && !PUBLICADA(m)) nodos.push(flecha(), falta('Shorts 1 a 5', 'Salen solos al pasar el vídeo a «Grabado»'));
+    }
+    const f = famOf(m);
+    filas.push(el('div', { class: 'cadrow', style: `--fh:${f.hue}` }, el('div', { class: 'cadcode' }, el('span', { class: 'fam big', style: `--fh:${f.hue}` }, f.code)), el('div', { class: 'cadchain' }, nodos)));
+  }
+  return el('div', { class: 'cadenas' },
+    el('p', { class: 'muted note' }, 'Cada post y cada vídeo con lo que sale de él. El código (L = post de LinkedIn, V = vídeo de YouTube) y su color se repiten en el calendario, así se ve qué correo anuncia qué. Desde hace 2 semanas en adelante.'),
+    filas.length ? filas : el('p', { class: 'muted' }, 'No hay posts ni vídeos con fecha con estos filtros.'));
 }
 
 // ───────── Ideas: el almacén ─────────
@@ -346,6 +421,7 @@ function openPiece(p) {
     return s;
   };
   const kids = p ? piezas.filter((x) => x.parent_id === p.id) : [];
+  const madre = p?.parent_id ? byId(p.parent_id) : null;
   const err = el('div', { class: 'err', role: 'alert' });
   const hist = el('div', { class: 'hist muted' });
   const openLink = (input) => el('button', { type: 'button', class: 'btn ghost small', title: 'Abrir', 'aria-label': 'Abrir enlace', onclick: () => { const u = input.value.trim(); if (/^https:\/\//.test(u)) window.open(u, '_blank', 'noopener'); } }, icon('abrir'));
@@ -402,8 +478,10 @@ function openPiece(p) {
         field('contacts', 'Contactos generados', inp('contacts', 'number', { min: 0 })),
         el('div', { class: 'pf' }, el('label', { for: 'pz-ret' }, 'Retención (%)'), Object.assign(retention, { id: 'pz-ret' })),
         field('result_notes', 'Notas de resultado', area('result_notes', 2), true))),
+    madre ? el('div', { class: 'kids' }, el('h3', {}, v.format === 'Correo' ? 'Este correo anuncia' : 'Sale de'),
+      el('button', { type: 'button', class: 'ev wrap', style: `--c:${col(madre.format)}`, onclick: () => { d.close(); openPiece(madre); } }, famBadge(madre), ' ', el('b', {}, madre.format), ' ', madre.title, madre.publish_on ? ` · ${diaCorto(madre.publish_on)}` : '')) : '',
     kids.length ? el('div', { class: 'kids' }, el('h3', {}, `Salen de esta pieza (${kids.length})`),
-      kids.map((x) => el('button', { type: 'button', class: 'ev wrap', style: `--c:${col(x.format)}`, onclick: () => { d.close(); openPiece(x); } }, el('b', {}, x.format), ' ', x.title))) : '',
+      kids.sort(porFecha).map((x) => el('button', { type: 'button', class: 'ev wrap', style: `--c:${col(x.format)}`, onclick: () => { d.close(); openPiece(x); } }, famBadge(x), ' ', el('b', {}, x.format), ' ', x.title, x.publish_on ? ` · ${diaCorto(x.publish_on)}` : ''))) : '',
     p ? el('details', { class: 'histbox', ontoggle: async (e) => { if (!e.target.open || hist.dataset.ok) return; hist.dataset.ok = '1'; try { const { historial } = await api('GET', `/api/contenidos/piezas/${p.id}/historial`); hist.replaceChildren(...(historial.length ? historial.map((h) => el('div', {}, `${new Date(h.at).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${h.who} · ${h.what}`)) : [el('div', {}, 'Sin cambios hechos desde aquí todavía.')])); } catch (er) { hist.textContent = er.message; } } },
       el('summary', {}, 'Historial'), hist) : '',
     err,

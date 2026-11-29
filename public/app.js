@@ -110,7 +110,7 @@ function shell() {
       el('div', { class: 'av-group' }, 'Aplicaciones'),
       link('#/contenidos/calendario', 'contenidos', 'Contenidos'),
       el('div', { class: 'av-sub', 'data-of': 'contenidos' },
-        link('#/contenidos/calendario', '', 'Calendario'), link('#/contenidos/ideas', '', 'Ideas'), link('#/contenidos/tablero', '', 'Tablero'),
+        link('#/contenidos/calendario', '', 'Calendario'), link('#/contenidos/cadenas', '', 'Cadenas'), link('#/contenidos/ideas', '', 'Ideas'), link('#/contenidos/tablero', '', 'Tablero'),
         link('#/contenidos/tareas', '', 'Tareas'), link('#/contenidos/correos', '', 'Correos')),
       link('#/estadisticas', 'estadisticas', 'Estadísticas')),
     el('span', { class: 'av-grow' }),
