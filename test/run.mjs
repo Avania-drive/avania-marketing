@@ -3,6 +3,8 @@ process.env.MARKETING_PGLITE = '1';
 process.env.MARKETING_NO_LISTEN = '1';
 process.env.DATABASE_URL = '';   // vacío (no borrado): dotenv no lo rellena y las pruebas nunca tocan la base real
 process.env.SECRETS_KEY = 'a'.repeat(64);
+// Sin correo de verdad: vacíos (no borrados) para que dotenv no los rellene con los del servidor y nunca se envíe nada.
+for (const k of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_PORT', 'MAIL_FROM']) process.env[k] = '';
 const { migrate } = await import('../src/migrate.js');
 const { q, closeDb } = await import('../src/db.js');
 const { hashPassword } = await import('../src/crypto.js');

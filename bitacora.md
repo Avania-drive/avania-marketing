@@ -134,3 +134,9 @@
   AVANIA Funnels. Cada una tiene su dirección (#/ajustes/notion…) y solo carga lo suyo.
 - «Conectar Notion» (en Contenidos) lleva directo a su pestaña. El menú lateral sigue marcando Ajustes.
 - Probado en Chromium (1360 y 390).
+
+## 29-nov-2026 · Pruebas aisladas del correo real
+
+- Con el SMTP ya configurado en el servidor, las pruebas lo leían del `.env` (vía dotenv) y 3 fallaban: pudieron mandar
+  correos de prueba (resumen diario y «Enviarme una prueba») a super@avania.es. Ahora las pruebas vacían las variables
+  SMTP_* y MAIL_FROM antes de arrancar: nunca envían nada. 123 bien.
