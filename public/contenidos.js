@@ -9,10 +9,10 @@ const NOTION = (id) => `https://app.notion.com/p/${id}`;
 
 let meta = null, piezas = [], root = null, current = 'calendario';
 const st = { canal: '', formato: '', serie: '', buscar: '' };
-try { Object.assign(st, JSON.parse(localStorage.getItem('mk-contenidos-filtros') || '{}'), { buscar: '' }); } catch { /* sin filtros guardados */ }
+try { Object.assign(st, JSON.parse(localStorage.getItem('mk-contenidos-filtros') || '{}'), { buscar: '', calVer: 'todo', serie: '' }); } catch { /* sin filtros guardados */ }
 let month = new Date(); month.setDate(1);
 
-const saveFilters = () => { try { localStorage.setItem('mk-contenidos-filtros', JSON.stringify({ canal: st.canal, formato: st.formato, serie: st.serie, calVer: st.calVer })); } catch { /* sin almacenamiento */ } };
+const saveFilters = () => { try { localStorage.setItem('mk-contenidos-filtros', JSON.stringify({ canal: st.canal, formato: st.formato })); } catch { /* sin almacenamiento */ } };
 const idx = (e) => meta.estados.indexOf(e);
 const byId = (id) => piezas.find((p) => p.id === id);
 const visible = () => {
@@ -60,6 +60,9 @@ const chip = (f) => el('span', { class: 'fchip', style: `--c:${col(f)}` }, f || 
 
 async function load() {
   [meta, { piezas }] = await Promise.all([api('GET', '/api/contenidos/meta'), api('GET', '/api/contenidos/piezas')]);
+  // Un filtro guardado que ya no existe en las listas escondería todo sin que se vea en el desplegable: fuera.
+  if (st.canal && !meta.canales.includes(st.canal)) st.canal = '';
+  if (st.formato && !meta.formatos.includes(st.formato)) st.formato = '';
 }
 
 export async function render(view, ctx) {
@@ -216,6 +219,15 @@ function calendar() {
   const go = (n) => { if (n === 0) { month = new Date(); month.setDate(1); } else month.setMonth(month.getMonth() + n); draw(); };
   const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'Qué ver en el calendario' }, [['todo', 'Todo'], ['tareas', 'Mis tareas'], ['pub', 'Publicaciones']].map(([k, t]) =>
     el('button', { type: 'button', class: (st.calVer || 'todo') === k ? 'on' : '', 'aria-pressed': String((st.calVer || 'todo') === k), onclick: () => { st.calVer = k; saveFilters(); draw(); } }, t)));
+  // Cuántas cosas hay este mes y, si los filtros o el modo esconden algo, aviso con botón para verlo todo.
+  const enMes = (d) => d && d.slice(0, 7) === `${y}-${String(m + 1).padStart(2, '0')}`;
+  const totPub = piezas.filter((p) => enMes(p.publish_on)).length, totTask = piezas.filter((p) => pendingTask(p) && enMes(p.task_on)).length;
+  const verPub = showPub ? v.filter((p) => enMes(p.publish_on)).length : 0, verTask = showTask ? v.filter((p) => pendingTask(p) && enMes(p.task_on)).length : 0;
+  const oculto = verPub < totPub || verTask < totTask;
+  const resumenMes = el('p', { class: `calcount${oculto ? ' hidden-some' : ''}` },
+    `Este mes: ${verPub} ${verPub === 1 ? 'publicación' : 'publicaciones'} y ${verTask} ${verTask === 1 ? 'tarea' : 'tareas'}`,
+    oculto ? [` · hay ${totPub - verPub + totTask - verTask} escondidas por ${st.calVer !== 'todo' ? `el modo «${st.calVer === 'pub' ? 'Publicaciones' : 'Mis tareas'}»` : ''}${st.calVer !== 'todo' && (st.canal || st.formato || st.buscar) ? ' y ' : ''}${st.canal || st.formato || st.buscar ? 'los filtros' : ''} `,
+      el('button', { type: 'button', class: 'btn small', onclick: () => { Object.assign(st, { calVer: 'todo', canal: '', formato: '', buscar: '' }); saveFilters(); draw(); } }, 'Ver todo')] : '');
   const key = el('div', { class: 'legend callegend' },
     showTask ? [...Object.entries(ACCIONES).filter(([k]) => k !== 'otra').map(([k, t]) => el('span', {}, el('i', { class: `acc-${k}` }), t)), el('span', {}, el('b', { class: 'latekey' }, '⚠'), 'Tarea atrasada')] : '',
     showPub ? [el('span', {}, el('i', { class: 'progkey' }), '⏱ Programado (listo)'), el('span', {}, el('i', { class: 'pubkey' }), 'Por salir, aún en preparación (Guion, Grabado…)'), el('span', {}, el('i', { class: 'donekey' }), 'Publicado'), el('span', {}, el('i', { class: 'overkey' }), '¿Salió? (fecha pasada sin marcar)')] : '');
@@ -224,7 +236,7 @@ function calendar() {
       el('h2', {}, (([m0, ...r]) => m0.toUpperCase() + r.join(''))(first.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }))),
       seg,
       el('button', { type: 'button', class: 'btn ghost small', onclick: () => go(0) }, 'Hoy'), el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Mes siguiente', onclick: () => go(1) }, '→')),
-    key,
+    resumenMes, key,
     el('div', { class: 'cal' }, ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => el('div', { class: 'dow' }, d)), cells),
     el('div', { class: 'agenda' }, agenda.length ? agenda : el('p', { class: 'muted' }, 'Nada este mes.')),
     showPub ? el('div', { class: 'tray' }, el('h2', {}, `Sin fecha de publicación (${none.length})`), el('div', { class: 'list' }, none.map((p) => el('button', { type: 'button', class: 'ev pub wrap', style: `--c:${col(p.format)}`, onclick: () => openPiece(p) }, redTag(p), el('span', { class: 'evl' }, el('b', {}, p.status), ' ', p.title))))) : '');

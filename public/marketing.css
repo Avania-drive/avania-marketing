@@ -394,3 +394,7 @@ table.stat td.heat { background: hsl(var(--h) 72% 46% / .17); color: hsl(var(--h
 .idea .t { font-weight: 600; text-align: left; font-size: 14.5px; }
 .idea .meta { margin-top: 3px; font-size: 12.5px; color: var(--muted); }
 @media (max-width: 600px) { .ideaform select, .ideaform .btn { flex: 1 1 100%; } .idea { flex-wrap: wrap; } .idea > .btn { margin-left: auto; } }
+/* Calendario: recuento del mes y aviso si algo queda escondido */
+.calcount { margin: 4px 0 8px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.calcount.hidden-some { color: #b54708; font-weight: 600; background: #fffaeb; border: 1px solid #fedf89; border-radius: 8px; padding: 6px 10px; }
+:root[data-theme="dark"] .calcount.hidden-some { background: #3a2a06; border-color: #6b4a0b; color: #fec84b; }

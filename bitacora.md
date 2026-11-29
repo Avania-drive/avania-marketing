@@ -173,3 +173,12 @@ YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado 
   cuelgan ahora de él (fechas sin tocar). Archivado también el correo vacío que el flujo había creado para ese vídeo.
 - Pascual: «lo de la base de datos es lo correcto, no lo de Notion». Se marcaron todas las piezas como pendientes y la
   sincronización subió las 123 enteras (fechas, estados, tareas, enlaces) a Notion: 0 fallos, 0 cambios traídos de vuelta.
+
+## 29-nov-2026 · Calendario vacío por filtros guardados
+
+- Pascual veía noviembre vacío (las 29 publicaciones estaban en la base y en Notion). Causa reproducida: el navegador
+  guardaba el modo del calendario y los filtros; un filtro de canal o formato que no está en la lista dejaba el desplegable
+  en «Todos» pero lo escondía todo.
+- Ahora: el calendario siempre abre en «Todo» (el modo ya no se guarda), los filtros guardados que no existen se descartan
+  al cargar, y bajo el mes sale «Este mes: N publicaciones y N tareas»; si algo queda escondido, aviso en ámbar con «Ver todo».
+- Probado en Chromium con los datos reales. 143 pruebas bien. Sin reinicio (solo archivos de la página).
