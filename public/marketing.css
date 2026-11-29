@@ -354,3 +354,12 @@ table.stat td.heat { background: hsl(var(--h) 72% 46% / .17); color: hsl(var(--h
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ev .red-yt { color: #ff7a70; } :root:not([data-theme="light"]) .ev .red-ig { color: #ff7fb0; } :root:not([data-theme="light"]) .ev .red-li { color: #6fb2ff; } :root:not([data-theme="light"]) .ev .red-mail { color: #b9a2ff; } }
 .ev.pub .evl { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ev.pub.wrap .evl { white-space: normal; }
+/* Calendario: lo programado (listo) frente a lo que aún está en preparación */
+.ev.pub.prog { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 20%, var(--panel)); }
+.ev.pub.prog b { color: var(--c); }
+.ev.pub.wip { background: color-mix(in srgb, var(--c) 6%, var(--panel)); border-left-style: dotted; }
+.ev.pub.wip .evl { color: var(--muted); }
+.ev.pub.wip .evl b { color: #a35c00; font-weight: 600; }
+:root[data-theme="dark"] .ev.pub.wip .evl b { color: #ffb45e; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ev.pub.wip .evl b { color: #ffb45e; } }
+.callegend i.progkey { background: #0a66c2; box-shadow: inset 0 0 0 1px #0a66c2; }

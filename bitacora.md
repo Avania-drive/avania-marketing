@@ -108,3 +108,10 @@
   **IG** Reel (degradado de Instagram), **in** Post o Vídeo LinkedIn (azul) y **✉** Correo (morado).
   También en la bandeja «Sin fecha de publicación». Se deduce del formato y, si no, del canal.
 - Probado en Chromium (1360 y 390).
+
+## 29-nov-2026 · Calendario: estado real de lo que está por salir
+
+- Antes todo lo futuro ponía «Sale» igual, estuviera listo o no. Ahora: **⏱ Programado** (relleno y marcado) si ya
+  está listo, y el paso real (Guion, Grabado, Aprobada…) en naranja y más apagado si aún se está preparando.
+- Leyenda actualizada. Los correos ya salen en el calendario con la etiqueta ✉ Correo en su fecha de envío.
+- Probado en Chromium (1360 y 390).

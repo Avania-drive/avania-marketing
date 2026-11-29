@@ -168,7 +168,10 @@ const ev = (p, cls = '') => {
   if (p.publish_on && p.publish_on < today()) {
     return evBtn(p, cls, 'overdue', `La fecha ya pasó y la pieza sigue en «${p.status}». Si salió, márcala como publicada. · ${p.title}`, [el('b', {}, '¿Salió?'), ' ', p.title]);
   }
-  return evBtn(p, cls, '', `Se publica · ${p.format || ''} · ${p.status} · ${p.title}`, [el('b', {}, 'Sale'), ' ', p.title]);
+  // Por salir: se ve el estado real. Programado (ya listo) va marcado; lo demás, más apagado y con el paso en que está.
+  const prog = p.status === 'Programado';
+  return evBtn(p, cls, prog ? 'prog' : 'wip', `${prog ? 'Programado' : `Aún en «${p.status}»`} · sale el ${fmtDay(p.publish_on)} · ${p.format || ''} · ${p.title}`,
+    [el('b', {}, prog ? '⏱ Programado' : p.status), ' ', p.title]);
 };
 const evTask = (p, cls = '') => {
   const u = urgency(p.task_on);
@@ -196,7 +199,7 @@ function calendar() {
     el('button', { type: 'button', class: (st.calVer || 'todo') === k ? 'on' : '', 'aria-pressed': String((st.calVer || 'todo') === k), onclick: () => { st.calVer = k; saveFilters(); draw(); } }, t)));
   const key = el('div', { class: 'legend callegend' },
     showTask ? Object.entries(URG).map(([k, t]) => el('span', {}, el('i', { class: `u-${k}` }), `Tarea ${t}`)) : '',
-    showPub ? [el('span', {}, el('i', { class: 'pubkey' }), 'Se publica (color del formato)'), el('span', {}, el('i', { class: 'donekey' }), 'Publicado'), el('span', {}, el('i', { class: 'overkey' }), '¿Salió? (fecha pasada sin marcar)')] : '');
+    showPub ? [el('span', {}, el('i', { class: 'progkey' }), '⏱ Programado (listo)'), el('span', {}, el('i', { class: 'pubkey' }), 'Por salir, aún en preparación (Guion, Grabado…)'), el('span', {}, el('i', { class: 'donekey' }), 'Publicado'), el('span', {}, el('i', { class: 'overkey' }), '¿Salió? (fecha pasada sin marcar)')] : '');
   return el('div', {},
     el('div', { class: 'calhead' }, el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Mes anterior', onclick: () => go(-1) }, '←'),
       el('h2', {}, (([m0, ...r]) => m0.toUpperCase() + r.join(''))(first.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }))),
