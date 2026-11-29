@@ -263,8 +263,7 @@ export async function cruzarCalendario() {
       await nota(pieza.id, `Zernio: publicada el ${dia} (${x.url}).`);
       res.publicadas_cruzadas++;
     } else {
-      const madre = x.platform === 'youtube' ? (await q(`select id from pieces where not archived and format = 'Vídeo largo' and channel = $1 and publish_on <= $2
-                                                         order by publish_on desc limit 1`, [x.channel, dia])).rows[0]?.id || null : null;
+      const madre = null;   // de qué vídeo sale un short publicado no se puede saber con seguridad: se enlaza a mano si hace falta
       const id = (await q(`insert into pieces (title, format, channel, status, publish_on, published_url, parent_id, notion_pending) values ($1,$2,$3,'Publicado',$4,$5,$6, true) returning id`,
         [tituloDe(null, x.content, `${formato} del ${dia}`), formato, x.channel, dia, x.url, madre])).rows[0].id;
       await nota(id, `Creada desde Zernio: publicada en ${x.channel} el ${dia}.`);

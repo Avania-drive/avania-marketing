@@ -140,3 +140,28 @@
 - Con el SMTP ya configurado en el servidor, las pruebas lo leían del `.env` (vía dotenv) y 3 fallaban: pudieron mandar
   correos de prueba (resumen diario y «Enviarme una prueba») a super@avania.es. Ahora las pruebas vacían las variables
   SMTP_* y MAIL_FROM antes de arrancar: nunca envían nada. 123 bien.
+
+## 29-nov-2026 · Contenidos: flujo nuevo, más sencillo
+
+Pedido por Pascual: menos tablero y más flujo. Decidido con él: borrar solo las tareas (no las piezas), vídeos de
+YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado → Programado → Publicado, y «Sale de» por dentro.
+- **Flujo** (`src/flujo.js`): cada formato y estado tiene su tarea con fecha contando hacia atrás desde la publicación
+  (escribir el post −7, grabar el microvídeo −4, editar el vídeo −5…). Se recalcula sola al cambiar estado o fecha
+  (también si el cambio llega de Notion); una tarea escrita a mano se respeta hasta que la pieza se programa.
+- **Días fijos**: posts de LinkedIn los martes, microvídeos los viernes, vídeos de YouTube los jueves.
+- **Derivadas solas**: post aprobado → microvídeo (viernes) y correo del artículo (miércoles); vídeo aprobado → correo
+  (mismo jueves); vídeo grabado → 5 shorts, uno al día. Si ya hay una pieza suelta ese día, se enlaza en vez de duplicar.
+  Si la madre cambia de fecha, sus derivadas se mueven igual.
+- **Pantallas**: pestañas Calendario (por defecto), Ideas (almacén con alta rápida y «Aprobar» con fecha), Tablero (sin
+  la columna de ideas), Tareas y Correos. Tareas con un color por acción (aprobar, escribir, grabar, editar, programar,
+  correo) y ⚠ si van atrasadas. Ficha simplificada: qué vamos a hacer, estado, formato, canal, fechas, tarea, copy,
+  enlace a Notion y resultados (sin serie, sin «Sale de», sin Drive). Filtro de serie quitado.
+- **Funnels**: casa «Youtube VIDEO N» con el correo que anuncia el vídeo N; los reenvíos (resend) no cuentan como
+  envío ni cambian la fecha; correos enviados desde el 1-nov sin pieza se crean como Publicado.
+- **Zernio**: lee lo programado (`GET /posts?status=scheduled`, solo cuentas de AVANIA; tabla `social_scheduled`,
+  `sql/006`) y lo cruza con el calendario; lo publicado desde el 1-nov sin pieza se crea (shorts y reels, sin historias).
+- **Aplicado una vez en producción** al reiniciar: 48 tareas borradas, 49 derivadas creadas, 86 piezas con tarea,
+  1 correo de noviembre creado desde Funnels y 12 piezas desde YouTube/Instagram. A los 9 shorts importados se les
+  quitó el vídeo de origen (no se puede saber con seguridad). Zernio no tiene nada programado (lo programado de LinkedIn
+  no pasa por Zernio). Copia previa: `/root/backups/avania-marketing/pieces-2026-11-29-antes-del-flujo.sql`.
+- 143 pruebas bien. Probado en Chromium (1360 y 390). Reiniciado `avania-marketing` dos veces.
