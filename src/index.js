@@ -10,6 +10,7 @@ import { COOKIE, parseCookies, createSession, clearCookie, loadSession, requireU
 import { ESTADOS, FORMATOS, RESULTADOS, FIELDS, METRICS, EXTRA_METRICS, cleanPiece, isUuid } from './pieces.js';
 import { notionConfig, publicConfig, saveNotionConfig, testNotion, pushPiece, syncNotion } from './notion.js';
 import { optionsOf, KINDS } from './options.js';
+import { funnelsConfig, publicFunnels, saveFunnelsConfig, testFunnels, syncFunnels, listaCampañas, enlazarCampaña } from './funnels.js';
 import { zernioConfig, publicZernio, saveZernioConfig, testZernio, syncZernio, resumenRedes, listaCuentas, cambiarCuenta } from './zernio.js';
 import { agenda } from './agenda.js';
 import { resumenConfig, saveResumenConfig, sendResumen, buildResumen, tickResumen } from './resumen.js';
@@ -232,6 +233,21 @@ app.post('/api/ajustes/zernio/probar', ...admins, wrap(async (_req, res) => res.
 app.get('/api/ajustes/zernio/cuentas', ...admins, wrap(async (_req, res) => res.json({ cuentas: await listaCuentas() })));
 app.patch('/api/ajustes/zernio/cuentas/:id', ...admins, wrap(async (req, res) => { await cambiarCuenta(req.params.id, req.body); res.json({ cuentas: await listaCuentas() }); }));
 
+// AVANIA Funnels (correos enviados de la subcuenta de AVANIA)
+let funnelsEnCurso = null;
+const sincronizarFunnels = () => (funnelsEnCurso ??= syncFunnels().finally(() => { funnelsEnCurso = null; }));
+app.get('/api/ajustes/funnels', ...admins, wrap(async (_req, res) => res.json({ funnels: publicFunnels(await funnelsConfig()), campañas: await listaCampañas() })));
+app.put('/api/ajustes/funnels', ...admins, wrap(async (req, res) => {
+  await saveFunnelsConfig({ token: req.body.token, location_id: req.body.location_id });
+  res.json({ funnels: publicFunnels(await funnelsConfig()) });
+}));
+app.post('/api/ajustes/funnels/probar', ...admins, wrap(async (_req, res) => res.json(await testFunnels())));
+app.post('/api/ajustes/funnels/sincronizar', ...admins, wrap(async (_req, res) => res.json({ resultado: await sincronizarFunnels(), campañas: await listaCampañas() })));
+app.patch('/api/ajustes/funnels/campanas/:id', ...admins, wrap(async (req, res) => {
+  await enlazarCampaña(req.params.id, { piece_id: req.body.piece_id || null, crear: req.body.crear === true });
+  res.json({ campañas: await listaCampañas() });
+}));
+
 // Correo de cada mañana
 app.get('/api/ajustes/resumen', ...admins, wrap(async (_req, res) => {
   const cfg = await resumenConfig();
@@ -309,6 +325,15 @@ if (!process.env.MARKETING_NO_LISTEN) {
       if (c.has_token && (!c.last_sync || Date.now() - Date.parse(c.last_sync) > 6 * 3600e3 - 60e3)) await sincronizarZernio();
     } catch (e) { console.error('estadísticas de Zernio:', e.message); }
   };
+  // AVANIA Funnels: correos enviados, cada 6 horas.
+  const tickFunnels = async () => {
+    try {
+      const c = await funnelsConfig();
+      if (c.has_token && c.location_id && (!c.last_sync || Date.now() - Date.parse(c.last_sync) > 6 * 3600e3 - 60e3)) await sincronizarFunnels();
+    } catch (e) { console.error('correos de AVANIA Funnels:', e.message); }
+  };
+  setTimeout(tickFunnels, 45e3).unref();
+  setInterval(tickFunnels, 30 * 60e3).unref();
   setTimeout(tickZernio, 30e3).unref();
   setInterval(tickZernio, 30 * 60e3).unref();
   // Correo de cada mañana: se mira cada minuto si ya es la hora (y si hoy aún no ha salido).

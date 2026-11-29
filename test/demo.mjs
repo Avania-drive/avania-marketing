@@ -34,6 +34,15 @@ if (process.env.DEMO_REDES) {
   await q("insert into settings (key, value, secret) values ('zernio', jsonb_build_object('last_sync', now()), 'demo') on conflict (key) do update set secret = 'demo', value = excluded.value");
   console.log(`demo con redes de ${process.env.DEMO_REDES}`);
 }
+// DEMO_FUNNELS=1: AVANIA Funnels «conectado» con unas campañas de ejemplo (sin token de verdad) para ver Ajustes.
+if (process.env.DEMO_FUNNELS) {
+  await q("insert into settings (key, value, secret) values ('funnels', jsonb_build_object('location_id', 'LocDemo0123456789', 'last_test', jsonb_build_object('at', now(), 'campañas', 3), 'last_sync', now(), 'last_result', jsonb_build_object('campañas', 3, 'enviadas', 2, 'programadas', 1, 'piezas_cambiadas', 2, 'sin_pieza', 1)), 'demo') on conflict (key) do nothing");
+  const c1 = (await q("select id from pieces where title like 'Correo 1 %'")).rows[0]?.id;
+  await q(`insert into email_campaigns (id, name, status, sent_on, updated_at, piece_id) values
+    ('e1', 'Correo 1 — Lanzamiento del canal', 'sent', '2026-11-21', now(), $1),
+    ('e2', 'Correo 2 — El doble check azul', 'scheduled', null, now(), null),
+    ('e3', 'Newsletter de noviembre para clínicas', 'sent', '2026-11-11', now(), null) on conflict do nothing`, [c1 || null]);
+}
 await q("insert into team_users (email, name, role, password_hash, must_change_password) values ('demo@avania.es', 'Pascual Vila', 'super_admin', $1, false)", [hashPassword('demo-clave-larga')]);
 const port = Number(process.argv[2] || 3905);
 app.listen(port, '127.0.0.1', () => console.log(`demo en http://127.0.0.1:${port}`));

@@ -115,3 +115,15 @@
   está listo, y el paso real (Guion, Grabado, Aprobada…) en naranja y más apagado si aún se está preparando.
 - Leyenda actualizada. Los correos ya salen en el calendario con la etiqueta ✉ Correo en su fecha de envío.
 - Probado en Chromium (1360 y 390).
+
+## 29-nov-2026 · AVANIA Funnels: correos enviados de verdad
+
+- Nueva tarjeta en Ajustes → «AVANIA Funnels · correos»: ID de la subcuenta de AVANIA y token de integración privada
+  (pit-…, solo permiso de campañas de correo). El token se guarda cifrado en `settings`, nunca en el `.env`.
+- Cada 6 horas (y con «Traer de Funnels») se leen las campañas de correo y se cruzan con las piezas de Correo
+  (por «Correo N», asunto o nombre). Enviada → la pieza pasa a Publicado con el día real de envío (hora de Madrid);
+  programada → Programado. Cada cambio queda en el historial de la pieza.
+- La API no da la hora exacta de envío: para una campaña enviada se usa su última actualización.
+- Tabla «Correos leídos» para enlazar a mano una campaña con su pieza o crear la pieza si no existe.
+- Migración `sql/005_funnels.sql` (tabla `email_campaigns`), aplicada. Reiniciado `avania-marketing` (rutas nuevas).
+- 17 pruebas nuevas con Funnels simulado (123 en total). Probado en Chromium (1360 y 390).

@@ -177,10 +177,78 @@ async function zernioCard() {
   return box;
 }
 
+// AVANIA Funnels: correos enviados de verdad (campañas de correo de la subcuenta de AVANIA).
+const ESTADO_CAMPAÑA = { sent: 'Enviada', scheduled: 'Programada', processing: 'Enviándose', draft: 'Borrador', paused: 'En pausa', cancelled: 'Cancelada', failed: 'Falló', archived: 'Archivada' };
+async function funnelsCard() {
+  const box = el('div');
+  const draw = async () => {
+    const [{ funnels: f, campañas }, { piezas }] = await Promise.all([api('GET', '/api/ajustes/funnels'), api('GET', '/api/contenidos/piezas')]);
+    const correos = piezas.filter((p) => p.format === 'Correo' || p.channel === 'Email').sort((a, b) => (a.title < b.title ? -1 : 1));
+    const loc = el('input', { id: 'fn-loc', value: f.location_id, autocomplete: 'off', placeholder: 'Por ejemplo ve9EPM428h8vShlRW1KT' });
+    const token = el('input', { id: 'fn-token', type: 'password', autocomplete: 'off', placeholder: f.has_token ? 'Guardado (escribe otro para cambiarlo)' : 'pit-…' });
+    const msg = el('div', { class: 'saved', role: 'status' });
+    const traer = async () => {
+      msg.className = 'saved'; msg.textContent = 'Leyendo los correos de AVANIA Funnels…';
+      try {
+        const { resultado: r } = await api('POST', '/api/ajustes/funnels/sincronizar');
+        msg.className = 'saved ok'; msg.textContent = `${r.campañas} campañas: ${r.enviadas} enviadas, ${r.programadas} programadas. ${r.piezas_cambiadas} piezas puestas al día.`;
+        setTimeout(draw, 1500);
+      } catch (er) { msg.className = 'saved bad'; msg.textContent = er.message; }
+    };
+    const save = async (e) => {
+      e.preventDefault();
+      msg.className = 'saved'; msg.textContent = 'Comprobando con AVANIA Funnels…';
+      try {
+        await api('PUT', '/api/ajustes/funnels', { location_id: loc.value.trim(), ...(token.value.trim() ? { token: token.value.trim() } : {}) });
+        token.value = '';
+        if (!loc.value.trim()) throw new Error('Falta el ID de la subcuenta.');
+        await api('POST', '/api/ajustes/funnels/probar');
+        await traer();
+      } catch (er) { msg.className = 'saved bad'; msg.textContent = er.message; }
+    };
+    const enlazar = async (c, body) => { try { await api('PATCH', `/api/ajustes/funnels/campanas/${encodeURIComponent(c.id)}`, body); toast('Guardado'); draw(); } catch (er) { toast(er.message); draw(); } };
+    const fecha = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+    const visibles = campañas.filter((c) => c.status !== 'archived');
+    const tabla = visibles.length ? [el('h3', {}, 'Correos leídos'),
+      el('p', { class: 'muted' }, 'Cada campaña se cruza con su pieza de Correo (por el número «Correo N», el asunto o el nombre). La enviada pasa la pieza a Publicado con la fecha real; la programada, a Programado. Si no la encuentra, elige la pieza o créala.'),
+      el('div', { class: 'tablecard' }, el('table', { class: 'zr-cuentas fn-camp' },
+        el('thead', {}, el('tr', {}, el('th', {}, 'Campaña'), el('th', {}, 'Estado'), el('th', {}, 'Salió'), el('th', {}, 'Pieza'))),
+        el('tbody', {}, visibles.map((c) => el('tr', { class: c.piece_id ? '' : 'off' },
+          el('td', { 'data-l': 'Campaña' }, el('b', {}, c.name)),
+          el('td', { 'data-l': 'Estado' }, el('span', { class: `pill ${c.status === 'sent' ? 'ok' : c.status === 'failed' ? 'bad' : ['scheduled', 'processing'].includes(c.status) ? '' : 'warn'}` }, ESTADO_CAMPAÑA[c.status] || c.status || '—')),
+          el('td', { 'data-l': 'Salió' }, fecha(c.sent_on)),
+          el('td', { 'data-l': 'Pieza' }, el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
+            el('select', { 'aria-label': `Pieza de ${c.name}`, onchange: (e) => enlazar(c, { piece_id: e.target.value || null }) },
+              el('option', { value: '' }, '— Sin pieza —'), correos.map((p) => el('option', { value: p.id, selected: c.piece_id === p.id }, p.title))),
+            c.piece_id ? '' : el('button', { type: 'button', class: 'btn ghost small', title: 'Crea una pieza de Correo con este nombre y su fecha', onclick: () => enlazar(c, { crear: true }) }, 'Crear'))))))))] : '';
+    const t = f.last_test, r = f.last_result;
+    const estado = !f.has_token || !f.location_id ? el('span', { class: 'pill warn' }, 'Sin conectar') : f.last_error ? el('span', { class: 'pill bad' }, 'Con error') : !t ? el('span', { class: 'pill warn' }, 'Sin comprobar') : el('span', { class: 'pill' }, 'Conectado');
+    box.replaceChildren(el('form', { class: 'card settings', onsubmit: save },
+      el('div', { class: 'row' }, el('h2', { class: 'grow', style: 'margin:0' }, 'AVANIA Funnels · correos'), estado),
+      el('p', { class: 'muted' }, 'Con AVANIA Funnels conectado, Contenidos sabe qué correos han salido de verdad y cuándo, y los pone así en el calendario. Se mira solo cada 6 horas.'),
+      el('ol', { class: 'steps muted' },
+        el('li', {}, 'Entra en app.avania.marketing, en la subcuenta de AVANIA (la que envía los correos del canal).'),
+        el('li', {}, 'Ajustes → Configuración de la empresa: copia el ID de la subcuenta («Location ID») y pégalo abajo.'),
+        el('li', {}, 'Ajustes → Integraciones privadas → Crear nueva integración. Nombre: «Avania Marketing». Permiso: solo «View Email Campaigns» (emails/schedule.readonly). Copia el token (empieza por pit-).'),
+        el('li', {}, 'Pégalo aquí y guarda. Se guarda cifrado y no se vuelve a enseñar.')),
+      el('label', { for: 'fn-loc' }, 'ID de la subcuenta (Location ID)'), loc,
+      el('label', { for: 'fn-token' }, 'Token de la integración privada'), token,
+      f.last_sync ? el('p', { class: 'muted' }, `Última lectura: ${new Date(f.last_sync).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })}${f.last_error ? ` · falló: ${f.last_error}` : r ? ` · ${r.campañas} campañas, ${r.enviadas} enviadas, ${r.programadas} programadas${r.sin_pieza ? `, ${r.sin_pieza} sin pieza` : ''}` : ''}`) : '',
+      tabla, msg,
+      el('div', { class: 'row end' },
+        f.has_token ? el('button', { type: 'button', class: 'btn ghost danger', onclick: async () => { if (!(await askConfirm({ title: 'Desconectar AVANIA Funnels', text: 'Se borra el token guardado. Las fechas ya puestas en las piezas se quedan.', ok: 'Desconectar', danger: true }))) return; await api('PUT', '/api/ajustes/funnels', { token: '' }); draw(); } }, 'Desconectar') : '',
+        f.has_token && f.location_id ? el('button', { type: 'button', class: 'btn ghost', onclick: traer }, 'Traer de Funnels') : '',
+        el('button', { class: 'btn' }, 'Guardar y comprobar'))));
+  };
+  await draw();
+  return box;
+}
+
 export async function ajustesView() {
   const resumen = await resumenCard();
   const opts = await opcionesCard();
   const zernio = await zernioCard();
+  const funnels = await funnelsCard();
   const box = el('div');
   const draw = async () => {
     const { notion } = await api('GET', '/api/ajustes/notion');
@@ -214,5 +282,5 @@ export async function ajustesView() {
         el('button', { class: 'btn' }, 'Guardar y probar'))));
   };
   await draw();
-  return [el('div', { class: 'pagehead' }, el('h1', {}, 'Ajustes')), resumen, opts, box, zernio];
+  return [el('div', { class: 'pagehead' }, el('h1', {}, 'Ajustes')), resumen, opts, box, zernio, funnels];
 }

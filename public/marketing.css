@@ -363,3 +363,9 @@ table.stat td.heat { background: hsl(var(--h) 72% 46% / .17); color: hsl(var(--h
 :root[data-theme="dark"] .ev.pub.wip .evl b { color: #ffb45e; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ev.pub.wip .evl b { color: #ffb45e; } }
 .callegend i.progkey { background: #0a66c2; box-shadow: inset 0 0 0 1px #0a66c2; }
+/* Ajustes → AVANIA Funnels: tabla de campañas de correo */
+.fn-camp td { vertical-align: middle; }
+.fn-camp td:first-child { min-width: 180px; }
+.fn-camp td:nth-child(3) { white-space: nowrap; }
+.fn-camp select { width: 100%; max-width: 300px; min-width: 0; }
+@media (max-width: 600px) { .fn-camp select { max-width: none; } }

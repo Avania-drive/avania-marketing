@@ -51,6 +51,18 @@ globalThis.fetch = async (url, opts = {}) => {
     }
     return new Response('{}', { status: 404 });
   }
+  if (String(url).startsWith('https://services.leadconnectorhq.com')) {
+    const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st });
+    if ((opts.headers?.Authorization || '') !== 'Bearer pit-prueba-0123456789abcdefghij') return J({ message: 'Invalid JWT' }, 401);
+    if (!String(url).includes('/locations/LocAvania0123456789/')) return J({ message: 'token does not have access to this location' }, 403);
+    const todas = [
+      { id: 'e1', name: 'Correo 1 — Lanzamiento del canal', status: 'sent', updatedAt: '2026-11-21T08:30:00Z' },
+      { id: 'e2', name: 'Correo 2: el doble check', status: 'scheduled', updatedAt: '2026-11-27T10:00:00Z' },
+      { id: 'e3', name: 'Newsletter suelta', status: 'sent', updatedAt: '2026-11-10T23:30:00Z' },
+      { id: 'e4', name: 'Borrada', status: 'sent', deleted: true }];
+    const u = new URL(url), off = Number(u.searchParams.get('offset') || 0), lim = Number(u.searchParams.get('limit') || 10);
+    return J({ campaigns: todas.slice(off, off + lim), total: todas.length });
+  }
   return realFetch(url, opts);
 };
 
@@ -238,6 +250,36 @@ ok('redes: publicaciones con la pieza enlazada', rd.posts.find((p) => p.id === '
 ok('seguidores en «Por canal»', (await ana.call('GET', '/api/estadisticas/seguidores')).j.seguidores.some((x) => x.channel === 'LinkedIn' && x.followers === 1200 && x.source === 'zernio'));
 ok('dejar de leer una cuenta', (await sup.call('PATCH', '/api/ajustes/zernio/cuentas/a1', { leer: false })).s === 200 && (await ana.call('GET', '/api/estadisticas/redes')).j.cuentas.length === 1);
 ok('desconectar', (await sup.call('PUT', '/api/ajustes/zernio', { token: '' })).j.zernio.has_token === false);
+
+console.log('AVANIA Funnels (simulado)');
+ok('un miembro no ve los ajustes de Funnels', (await ana.call('GET', '/api/ajustes/funnels')).s === 403);
+ok('token con mala pinta → 400', (await sup.call('PUT', '/api/ajustes/funnels', { token: 'sk_otra_cosa_123456789012345' })).s === 400);
+ok('ID de subcuenta con mala pinta → 400', (await sup.call('PUT', '/api/ajustes/funnels', { location_id: 'con espacios y mal' })).s === 400);
+ok('sin conectar: sincronizar → 409', (await sup.call('POST', '/api/ajustes/funnels/sincronizar')).s === 409);
+let fn = await sup.call('PUT', '/api/ajustes/funnels', { token: 'pit-prueba-0123456789abcdefghij', location_id: 'OtraSubcuenta0123' });
+ok('guarda el token sin enseñarlo', fn.j.funnels?.has_token === true && !JSON.stringify(fn.j).includes('pit-prueba'));
+ok('token cifrado en settings', !(await q("select secret from settings where key = 'funnels'")).rows[0].secret.includes('pit-prueba'));
+ok('subcuenta sin permiso → 400 claro', (await sup.call('POST', '/api/ajustes/funnels/probar')).s === 400);
+await sup.call('PUT', '/api/ajustes/funnels', { location_id: 'LocAvania0123456789' });
+ok('probar cuenta las campañas', (await sup.call('POST', '/api/ajustes/funnels/probar')).j.campañas === 4);
+const c1 = (await ana.call('POST', '/api/contenidos/piezas', { title: 'Correo 1 — Lanzamiento', format: 'Correo', status: 'Guion', publish_on: '2026-12-10' })).j.pieza;
+const c2 = (await ana.call('POST', '/api/contenidos/piezas', { title: 'Correo 2 — El doble check azul', format: 'Correo', status: 'Guion', publish_on: '2026-12-17' })).j.pieza;
+let fs = await sup.call('POST', '/api/ajustes/funnels/sincronizar');
+ok('lee 3 campañas (la borrada no)', fs.j.resultado?.campañas === 3 && fs.j.resultado.enviadas === 2 && fs.j.resultado.programadas === 1, JSON.stringify(fs.j));
+let pzs = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas;
+const p1 = pzs.find((p) => p.id === c1.id), p2 = pzs.find((p) => p.id === c2.id);
+ok('correo enviado → Publicado con la fecha real', p1.status === 'Publicado' && p1.publish_on === '2026-11-21', JSON.stringify(p1));
+ok('correo programado → Programado sin tocar la fecha', p2.status === 'Programado' && p2.publish_on === '2026-12-17');
+ok('queda en el historial', (await ana.call('GET', `/api/contenidos/piezas/${c1.id}/historial`)).j.historial.some((h) => /AVANIA Funnels: el correo salió el 2026-11-21/.test(h.what)));
+const suelta = fs.j.campañas.find((c) => c.id === 'e3');
+ok('la campaña sin pieza queda sin enlazar, con el día de Madrid', suelta && !suelta.piece_id && suelta.sent_on === '2026-11-11', JSON.stringify(suelta));
+ok('una segunda lectura no cambia nada más', (await sup.call('POST', '/api/ajustes/funnels/sincronizar')).j.resultado.piezas_cambiadas === 0);
+ok('pieza que no existe → 400', (await sup.call('PATCH', '/api/ajustes/funnels/campanas/e3', { piece_id: 'nada' })).s === 400);
+const cr = await sup.call('PATCH', '/api/ajustes/funnels/campanas/e3', { crear: true });
+const nuevaC = cr.j.campañas?.find((c) => c.id === 'e3');
+const pn = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas.find((p) => p.id === nuevaC?.piece_id);
+ok('crear la pieza desde la campaña', pn?.format === 'Correo' && pn.status === 'Publicado' && pn.publish_on === '2026-11-11', JSON.stringify(pn));
+ok('desconectar Funnels', (await sup.call('PUT', '/api/ajustes/funnels', { token: '' })).j.funnels.has_token === false);
 
 console.log('Paso a/desde Notion');
 const props = toNotionProps({ title: 'Hola', status: 'Guion', publish_on: '2026-12-01', retention: 0.4, copy: 'x'.repeat(4000) });
