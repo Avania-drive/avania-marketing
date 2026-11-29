@@ -343,3 +343,14 @@ table.stat td.heat { background: hsl(var(--h) 72% 46% / .17); color: hsl(var(--h
 .callegend i.donekey { background: #12805c; } .callegend i.overkey { background: transparent; border: 1px dashed #c4320a; }
 :root[data-theme="dark"] .ev.done { --ok-c: #4ccf9b; } :root[data-theme="dark"] .ev.overdue { --ov: #ff8a65; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ev.done { --ok-c: #4ccf9b; } :root:not([data-theme="light"]) .ev.overdue { --ov: #ff8a65; } }
+/* Calendario: etiqueta de red encima del título (YT, IG, in, correo) */
+.ev .evtop { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); margin-bottom: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev .redb { --rb: #64748b; flex: none; display: inline-grid; place-items: center; min-width: 17px; height: 13px; padding: 0 3px; border-radius: 3px; background: var(--rb); color: #fff; font-style: normal; font-size: 8.5px; font-weight: 800; letter-spacing: 0; text-transform: none; line-height: 1; }
+.ev .red-yt .redb { --rb: #e62117; } .ev .red-yt { color: #c4170e; }
+.ev .red-ig .redb { --rb: linear-gradient(45deg, #f09433, #dc2743 55%, #bc1888); background: var(--rb); } .ev .red-ig { color: #c0266b; }
+.ev .red-li .redb { --rb: #0a66c2; font-family: Georgia, serif; font-size: 9.5px; } .ev .red-li { color: #0a5bb0; }
+.ev .red-mail .redb { --rb: #7c5cc4; font-size: 9px; } .ev .red-mail { color: #6a4bb3; }
+:root[data-theme="dark"] .ev .red-yt { color: #ff7a70; } :root[data-theme="dark"] .ev .red-ig { color: #ff7fb0; } :root[data-theme="dark"] .ev .red-li { color: #6fb2ff; } :root[data-theme="dark"] .ev .red-mail { color: #b9a2ff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ev .red-yt { color: #ff7a70; } :root:not([data-theme="light"]) .ev .red-ig { color: #ff7fb0; } :root:not([data-theme="light"]) .ev .red-li { color: #6fb2ff; } :root:not([data-theme="light"]) .ev .red-mail { color: #b9a2ff; } }
+.ev.pub .evl { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev.pub.wrap .evl { white-space: normal; }

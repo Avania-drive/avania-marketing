@@ -147,16 +147,28 @@ function board() {
 const PUBLICADA = (p) => ['Publicado', 'Revisado'].includes(p.status);
 const NUMF = new Intl.NumberFormat('es-ES');
 const cifra = (p) => (p.views != null ? `${NUMF.format(p.views)} vistas` : p.impressions != null ? `${NUMF.format(p.impressions)} impr.` : '');
+// Etiqueta encima del título: de qué red y qué tipo de pieza es.
+const RED = (p) => {
+  const f = p.format || '', c = (p.channel || '').toLowerCase();
+  if (f === 'Correo' || c === 'email') return ['mail', '✉', 'Correo'];
+  if (f === 'Reel' || c.includes('instagram')) return ['ig', 'IG', f || 'Instagram'];
+  if (/linkedin/i.test(f) || c.includes('linkedin')) return ['li', 'in', f.replace(/LinkedIn/i, '').trim() ? f : 'LinkedIn'];
+  if (/v[ií]deo/i.test(f) || c.includes('youtube')) return ['yt', 'YT', f === 'Vídeo largo' ? 'Vídeo YouTube' : (f || 'YouTube')];
+  return ['otro', '•', f || 'Sin formato'];
+};
+const redTag = (p) => { const [k, ini, txt] = RED(p); return el('span', { class: `evtop red-${k}` }, el('i', { class: 'redb', 'aria-hidden': 'true' }, ini), txt); };
+const evBtn = (p, cls, extra, title, linea) => el('button', { type: 'button', class: `ev pub ${extra} ${cls}`, style: `--c:${col(p.format)}`, title, onclick: () => openPiece(p) },
+  redTag(p), el('span', { class: 'evl' }, ...linea));
 const ev = (p, cls = '') => {
   if (PUBLICADA(p)) {
     const c = cifra(p);
-    return el('button', { type: 'button', class: `ev pub done ${cls}`, style: `--c:${col(p.format)}`, title: `Publicado · ${p.format || ''} · ${p.title}${c ? ` · ${c}` : ''}${p.result ? ` · ${p.result}` : ''}`, onclick: () => openPiece(p) },
-      el('b', { class: 'okmark' }, '✓'), ' ', p.title, c ? el('span', { class: 'evm' }, ` · ${c}`) : '');
+    return evBtn(p, cls, 'done', `Publicado · ${p.format || ''} · ${p.title}${c ? ` · ${c}` : ''}${p.result ? ` · ${p.result}` : ''}`,
+      [el('b', { class: 'okmark' }, '✓'), ' ', p.title, c ? el('span', { class: 'evm' }, ` · ${c}`) : '']);
   }
   if (p.publish_on && p.publish_on < today()) {
-    return el('button', { type: 'button', class: `ev pub overdue ${cls}`, style: `--c:${col(p.format)}`, title: `La fecha ya pasó y la pieza sigue en «${p.status}». Si salió, márcala como publicada. · ${p.title}`, onclick: () => openPiece(p) }, el('b', {}, '¿Salió?'), ' ', p.title);
+    return evBtn(p, cls, 'overdue', `La fecha ya pasó y la pieza sigue en «${p.status}». Si salió, márcala como publicada. · ${p.title}`, [el('b', {}, '¿Salió?'), ' ', p.title]);
   }
-  return el('button', { type: 'button', class: `ev pub ${cls}`, style: `--c:${col(p.format)}`, title: `Se publica · ${p.format || ''} · ${p.status} · ${p.title}`, onclick: () => openPiece(p) }, el('b', {}, 'Sale'), ' ', p.title);
+  return evBtn(p, cls, '', `Se publica · ${p.format || ''} · ${p.status} · ${p.title}`, [el('b', {}, 'Sale'), ' ', p.title]);
 };
 const evTask = (p, cls = '') => {
   const u = urgency(p.task_on);
@@ -193,7 +205,7 @@ function calendar() {
     key,
     el('div', { class: 'cal' }, ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => el('div', { class: 'dow' }, d)), cells),
     el('div', { class: 'agenda' }, agenda.length ? agenda : el('p', { class: 'muted' }, 'Nada este mes.')),
-    showPub ? el('div', { class: 'tray' }, el('h2', {}, `Sin fecha de publicación (${none.length})`), el('div', { class: 'list' }, none.map((p) => el('button', { type: 'button', class: 'ev pub wrap', style: `--c:${col(p.format)}`, onclick: () => openPiece(p) }, el('b', {}, p.status), ' ', p.title)))) : '');
+    showPub ? el('div', { class: 'tray' }, el('h2', {}, `Sin fecha de publicación (${none.length})`), el('div', { class: 'list' }, none.map((p) => el('button', { type: 'button', class: 'ev pub wrap', style: `--c:${col(p.format)}`, onclick: () => openPiece(p) }, redTag(p), el('span', { class: 'evl' }, el('b', {}, p.status), ' ', p.title))))) : '');
 }
 
 // ───────── Correos ─────────

@@ -101,3 +101,10 @@
 - Calendario: lo publicado sale con ✓ en verde y su cifra (vistas o impresiones); lo que tiene fecha pasada sin estar
   publicado sale con «¿Salió?» en rojo discontinuo. Leyenda actualizada.
 - Pruebas: 106 bien. Probado en Chromium (escritorio y móvil) con los datos reales.
+
+## 29-nov-2026 · Calendario: red encima del título
+
+- Cada publicación del calendario lleva encima una etiqueta con la red y el tipo: **YT** Vídeo YouTube (rojo),
+  **IG** Reel (degradado de Instagram), **in** Post o Vídeo LinkedIn (azul) y **✉** Correo (morado).
+  También en la bandeja «Sin fecha de publicación». Se deduce del formato y, si no, del canal.
+- Probado en Chromium (1360 y 390).
