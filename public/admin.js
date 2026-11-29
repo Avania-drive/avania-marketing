@@ -244,11 +244,7 @@ async function funnelsCard() {
   return box;
 }
 
-export async function ajustesView() {
-  const resumen = await resumenCard();
-  const opts = await opcionesCard();
-  const zernio = await zernioCard();
-  const funnels = await funnelsCard();
+async function notionCard() {
   const box = el('div');
   const draw = async () => {
     const { notion } = await api('GET', '/api/ajustes/notion');
@@ -282,5 +278,19 @@ export async function ajustesView() {
         el('button', { class: 'btn' }, 'Guardar y probar'))));
   };
   await draw();
-  return [el('div', { class: 'pagehead' }, el('h1', {}, 'Ajustes')), resumen, opts, box, zernio, funnels];
+  return box;
+}
+
+// Ajustes por pestañas: cada una carga solo lo suyo (#/ajustes/<pestaña>).
+const PESTAÑAS = [
+  ['general', 'General', async () => [await resumenCard(), await opcionesCard()]],
+  ['notion', 'Notion', notionCard],
+  ['zernio', 'Zernio', zernioCard],
+  ['funnels', 'AVANIA Funnels', funnelsCard],
+];
+export async function ajustesView(_ctx, sub) {
+  const actual = PESTAÑAS.find(([k]) => k === sub) || PESTAÑAS[0];
+  const tabs = el('nav', { class: 'tabs viewtabs', 'aria-label': 'Secciones de Ajustes' }, PESTAÑAS.map(([k, t]) =>
+    el('a', { href: `#/ajustes/${k}`, class: k === actual[0] ? 'on' : '', 'aria-current': k === actual[0] ? 'page' : null }, t)));
+  return [el('div', { class: 'pagehead' }, el('h1', {}, 'Ajustes')), tabs, ...[await actual[2]()].flat()];
 }

@@ -138,7 +138,7 @@ function markNav() {
   const h = location.hash;
   document.querySelectorAll('.av-side .av-nav[data-h]').forEach((a) => {
     const top = !a.closest('.av-sub');
-    const on = top && a.dataset.h.startsWith('#/contenidos') ? h.startsWith('#/contenidos') : a.dataset.h === h;
+    const on = top && a.dataset.h.startsWith('#/contenidos') ? h.startsWith('#/contenidos') : (a.dataset.h === h || (top && h.startsWith(a.dataset.h + '/')));
     a.classList.toggle('on', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -179,7 +179,7 @@ async function route() {
     else if (a === 'contenidos') nodes = await contenidos.render(b || 'tablero', ctx);
     else if (a === 'estadisticas') nodes = await estadisticas.render(ctx);
     else if (a === 'usuarios' && isAdmin()) nodes = await usuariosView(ctx);
-    else if (a === 'ajustes' && isAdmin()) nodes = await ajustesView(ctx);
+    else if (a === 'ajustes' && isAdmin()) nodes = await ajustesView(ctx, b);
     else if (a === 'contrasena') nodes = [el('div', { class: 'narrow' }, passwordView(false))];
     else { location.replace('#/inicio'); return; }
     view.replaceChildren(...[nodes].flat());

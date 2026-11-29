@@ -127,3 +127,10 @@
 - Tabla «Correos leídos» para enlazar a mano una campaña con su pieza o crear la pieza si no existe.
 - Migración `sql/005_funnels.sql` (tabla `email_campaigns`), aplicada. Reiniciado `avania-marketing` (rutas nuevas).
 - 17 pruebas nuevas con Funnels simulado (123 en total). Probado en Chromium (1360 y 390).
+
+## 29-nov-2026 · Ajustes en pestañas
+
+- Ajustes se reparte en pestañas arriba: General (correo de cada mañana y canales/series), Notion, Zernio y
+  AVANIA Funnels. Cada una tiene su dirección (#/ajustes/notion…) y solo carga lo suyo.
+- «Conectar Notion» (en Contenidos) lleva directo a su pestaña. El menú lateral sigue marcando Ajustes.
+- Probado en Chromium (1360 y 390).

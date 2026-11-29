@@ -69,7 +69,7 @@ function draw() {
     el('div', { class: 'grow' }, el('h1', {}, 'Contenidos'),
       el('p', { class: 'muted sub' }, `${piezas.length} piezas · `, el('span', { class: pend ? 'late' : '' }, `${pend} ${pend === 1 ? 'tarea' : 'tareas'} para hoy o atrasadas`), ` · ${status}`, nPend ? ` · ${nPend} ${nPend === 1 ? 'cambio' : 'cambios'} por subir a Notion` : '')),
     el('div', { class: 'row' },
-      n.has_token ? el('button', { type: 'button', class: 'btn ghost', onclick: sync }, icon('sync'), 'Traer de Notion') : (root._ctx.isAdmin ? el('a', { class: 'btn ghost', href: '#/ajustes' }, 'Conectar Notion') : ''),
+      n.has_token ? el('button', { type: 'button', class: 'btn ghost', onclick: sync }, icon('sync'), 'Traer de Notion') : (root._ctx.isAdmin ? el('a', { class: 'btn ghost', href: '#/ajustes/notion' }, 'Conectar Notion') : ''),
       el('button', { type: 'button', class: 'btn', onclick: () => openPiece(null) }, icon('mas'), 'Nueva pieza')));
   const tabs = el('nav', { class: 'tabs viewtabs', 'aria-label': 'Vistas de Contenidos' }, VIEWS.map(([k, t]) =>
     el('a', { href: `#/contenidos/${k}`, class: k === current ? 'on' : '', 'aria-current': k === current ? 'page' : null }, t)));
