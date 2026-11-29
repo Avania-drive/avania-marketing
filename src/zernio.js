@@ -164,6 +164,9 @@ export async function syncZernio() {
              group by a.channel, f.on_date
              on conflict (channel, on_date) do update set followers = excluded.followers, source = 'zernio'`);
 
+    // Lo programado en Zernio (solo cuentas de AVANIA que se leen) y el cruce con el calendario de Contenidos.
+    res.programadas = await leerProgramadas(cfg, leer);
+    Object.assign(res, await cruzarCalendario());
     res.piezas = await enlazarPiezas();
     await setValue({ last_sync: new Date().toISOString(), last_error: null, last_result: res });
     return res;
@@ -171,6 +174,105 @@ export async function syncZernio() {
     await setValue({ last_sync: new Date().toISOString(), last_error: e.message });
     throw e;
   }
+}
+
+const diaMadrid = (ts) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date(ts));
+const idEn = (v) => (v && typeof v === 'object' ? v._id || v.id : v);
+
+async function leerProgramadas(cfg, leer) {
+  const nuestras = new Map(leer.map((a) => [a.id, a]));
+  const vistos = [];
+  for (let page = 1; page <= 10; page++) {
+    const r = await call(cfg, `/posts?status=scheduled&view=summary&limit=100&page=${page}`);
+    const posts = r.posts || [];
+    for (const p of posts) {
+      for (const pl of p.platforms || []) {
+        const acc = idEn(pl.accountId);
+        if (!nuestras.has(acc)) continue;   // cuentas de clientes o que no se leen: ni se guardan
+        const cuando = pl.scheduledFor || p.scheduledFor;
+        if (!cuando) continue;
+        const id = `${p._id}:${acc}`;
+        vistos.push(id);
+        await q(`insert into social_scheduled (id, account_id, platform, scheduled_for, title, content, synced_at) values ($1,$2,$3,$4,$5,$6, now())
+                 on conflict (id) do update set scheduled_for = excluded.scheduled_for, title = excluded.title, content = excluded.content, synced_at = now()`,
+        [id, acc, nuestras.get(acc).platform, cuando, p.title || null, String(p.content || '').slice(0, 2000)]);
+      }
+    }
+    if (posts.length < 100) break;
+  }
+  await q('delete from social_scheduled where not (id = any($1::text[]))', [vistos]);
+  return vistos.length;
+}
+
+const FORMATO_DE = { linkedin: 'Post LinkedIn', youtube: 'Vídeo largo', instagram: 'Reel' };
+const ORDEN_ESTADOS = ['Idea', 'Aprobada', 'Guion', 'Grabado', 'Editado', 'Programado', 'Publicado', 'Revisado'];
+const tituloDe = (t, texto, otro) => (String(t || '').trim() || String(texto || '').split('\n').map((x) => x.trim()).find(Boolean) || otro).slice(0, 140);
+const nota = (id, what) => q('insert into piece_log (piece_id, user_id, what) values ($1, null, $2)', [id, what]);
+// Semana (lunes) de un día, para casar una publicación con la pieza de esa semana.
+const lunes = (iso) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+
+// Cruza lo programado y lo publicado desde noviembre con las piezas:
+// - programado: la pieza de ese canal ese día (o, si no, la única de ese formato esa semana) pasa a «Programado» con su fecha;
+//   si no hay ninguna, se crea.
+// - publicado sin pieza (desde el 1-nov, sin historias): la pieza de ese canal ese día sin enlace recibe el enlace y pasa a
+//   «Publicado»; si no hay, se crea (en YouTube, como Short: los vídeos largos ya tienen su pieza).
+export async function cruzarCalendario() {
+  const res = { programadas_cruzadas: 0, piezas_creadas_redes: 0, publicadas_cruzadas: 0 };
+  const prog = (await q(`select s.id, s.platform, s.scheduled_for, s.title, s.content, s.piece_id, a.channel from social_scheduled s
+                         join social_accounts a on a.id = s.account_id where a.leer and a.channel is not null order by s.scheduled_for`)).rows;
+  for (const s of prog) {
+    const dia = diaMadrid(s.scheduled_for), formato = FORMATO_DE[s.platform];
+    let pieza = s.piece_id && (await q('select id from pieces where id = $1 and not archived', [s.piece_id])).rows[0]?.id;
+    if (!pieza) pieza = (await q(`select id from pieces where not archived and channel = $1 and publish_on = $2 and status not in ('Publicado','Revisado')
+                                  and id not in (select piece_id from social_scheduled where piece_id is not null) order by (format = $3) desc limit 1`, [s.channel, dia, formato])).rows[0]?.id;
+    if (!pieza) {
+      const sem = (await q(`select id from pieces where not archived and channel = $1 and format = $2 and publish_on between $3::date and $3::date + 6
+                            and status not in ('Programado','Publicado','Revisado') and id not in (select piece_id from social_scheduled where piece_id is not null)`, [s.channel, formato, lunes(dia)])).rows;
+      if (sem.length === 1) pieza = sem[0].id;
+    }
+    if (!pieza) {
+      pieza = (await q(`insert into pieces (title, format, channel, status, publish_on, notion_pending) values ($1,$2,$3,'Programado',$4, true) returning id`,
+        [tituloDe(s.title, s.content, `Programado en ${s.channel}`), formato, s.channel, dia])).rows[0].id;
+      await nota(pieza, `Creada desde Zernio: está programada en ${s.channel} para el ${dia}.`);
+      res.piezas_creadas_redes++;
+    } else {
+      const p = (await q('select status, publish_on::text as publish_on from pieces where id = $1', [pieza])).rows[0];
+      if (ORDEN_ESTADOS.indexOf(p.status) < ORDEN_ESTADOS.indexOf('Programado') || p.publish_on !== dia) {
+        const st = ORDEN_ESTADOS.indexOf(p.status) < ORDEN_ESTADOS.indexOf('Programado') ? 'Programado' : p.status;
+        await q(`update pieces set status = $2, publish_on = $3, my_task = case when $2 = 'Programado' then null else my_task end, task_on = case when $2 = 'Programado' then null else task_on end,
+                 updated_at = now(), notion_pending = (notion_id is not null) or notion_pending where id = $1`, [pieza, st, dia]);
+        await nota(pieza, `Zernio: programada en ${s.channel} para el ${dia}${p.publish_on && p.publish_on !== dia ? ` (estaba para el ${p.publish_on})` : ''}${st !== p.status ? `; pasa de «${p.status}» a «Programado»` : ''}.`);
+        res.programadas_cruzadas++;
+      }
+    }
+    await q('update social_scheduled set piece_id = $2 where id = $1', [s.id, pieza]);
+  }
+
+  const urls = new Set((await q("select published_url from pieces where not archived and published_url is not null and published_url <> ''")).rows.map((r) => postKey(r.published_url)));
+  const pubs = (await q(`select p.id, p.platform, p.published_at, p.url, p.content, a.channel from social_posts p join social_accounts a on a.id = p.account_id
+                         where a.leer and a.channel is not null and p.published_at >= '2026-11-01' and p.url is not null and p.url !~ '/stories/' order by p.published_at`)).rows;
+  for (const x of pubs) {
+    if (urls.has(postKey(x.url))) continue;
+    const dia = diaMadrid(x.published_at);
+    const formato = x.platform === 'youtube' ? 'Short' : FORMATO_DE[x.platform];
+    let pieza = (await q(`select id, status from pieces where not archived and channel = $1 and publish_on = $2 and (published_url is null or published_url = '')
+                          and format = $3 limit 1`, [x.channel, dia, formato])).rows[0];
+    if (pieza) {
+      await q(`update pieces set published_url = $2, status = case when status in ('Publicado','Revisado') then status else 'Publicado' end, my_task = null, task_on = null,
+               updated_at = now(), notion_pending = (notion_id is not null) or notion_pending where id = $1`, [pieza.id, x.url]);
+      await nota(pieza.id, `Zernio: publicada el ${dia} (${x.url}).`);
+      res.publicadas_cruzadas++;
+    } else {
+      const madre = x.platform === 'youtube' ? (await q(`select id from pieces where not archived and format = 'Vídeo largo' and channel = $1 and publish_on <= $2
+                                                         order by publish_on desc limit 1`, [x.channel, dia])).rows[0]?.id || null : null;
+      const id = (await q(`insert into pieces (title, format, channel, status, publish_on, published_url, parent_id, notion_pending) values ($1,$2,$3,'Publicado',$4,$5,$6, true) returning id`,
+        [tituloDe(null, x.content, `${formato} del ${dia}`), formato, x.channel, dia, x.url, madre])).rows[0].id;
+      await nota(id, `Creada desde Zernio: publicada en ${x.channel} el ${dia}.`);
+      res.piezas_creadas_redes++;
+    }
+    urls.add(postKey(x.url));
+  }
+  return res;
 }
 
 // Empareja publicaciones y piezas por el enlace y pasa las métricas a la pieza (contactos y retención no se tocan).

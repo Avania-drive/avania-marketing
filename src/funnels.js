@@ -78,51 +78,73 @@ export async function testFunnels() {
 
 // «Correo 3 — …», «Correo 3: …», «correo nº 3»… → 3
 const numCorreo = (t) => { const m = String(t || '').match(/correo\s*(?:n[º°o.]?\s*)?(\d{1,3})\b/i); return m ? Number(m[1]) : null; };
+// «Youtube VIDEO 2 …» o «(anuncia el vídeo 2)» → 2
+const numVideo = (t) => { const m = String(t || '').match(/v[ií]deo\s*(\d{1,3})\b/i); return m ? Number(m[1]) : null; };
 const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+// Reenvío a los que no abrieron: es el mismo correo, no una pieza nueva.
+const esReenvio = (c) => /resend|reenv/i.test(c.name || '');
+// Desde cuándo se crean piezas para campañas enviadas sin pieza (lo anterior no estaba en el calendario).
+const CREAR_DESDE = '2026-11-01';
 
-// Pieza de Contenidos que corresponde a una campaña: la ya enlazada, la del mismo número de correo, o la del mismo asunto/título.
+// Pieza de Contenidos que corresponde a una campaña: la ya enlazada, la del mismo número de correo,
+// la que anuncia el mismo vídeo, o la del mismo asunto/título.
 function buscarPieza(c, piezas, enlazada) {
   if (enlazada && piezas.some((p) => p.id === enlazada)) return enlazada;
+  const una = (lista) => (lista.length === 1 ? lista[0].id : null);
   const n = numCorreo(c.name);
-  if (n != null) { const p = piezas.filter((x) => numCorreo(x.title) === n); if (p.length === 1) return p[0].id; }
-  const nn = norm(c.name), ns = norm(c.subject);
-  const p = piezas.filter((x) => (ns && norm(x.copy) === ns) || (nn && (norm(x.title) === nn || norm(x.title).includes(nn) && nn.length > 12)));
-  return p.length === 1 ? p[0].id : null;
+  if (n != null) { const id = una(piezas.filter((x) => numCorreo(x.title) === n)); if (id) return id; }
+  const v = numVideo(c.name);
+  if (v != null) { const id = una(piezas.filter((x) => numVideo(x.title) === v)); if (id) return id; }
+  const nn = norm(String(c.name).replace(/\[[^\]]*\]/g, '').replace(/resend.*$/i, '').replace(/\(clone\)/i, '')), ns = norm(c.subject);
+  return una(piezas.filter((x) => (ns && norm(x.copy) === ns) || (nn && (norm(x.title) === nn || (norm(x.title).includes(nn) && nn.length > 12)))));
 }
 
 export async function syncFunnels() {
   const cfg = await funnelsConfig();
   if (!cfg.has_token || !cfg.location_id) throw Object.assign(new Error('AVANIA Funnels no está conectado'), { status: 409 });
   try {
-    const lista = await campañas(cfg);
+    const lista = (await campañas(cfg)).sort((a, b) => String(a.updatedAt || '').localeCompare(String(b.updatedAt || '')));
     const antes = new Map((await q('select id, piece_id from email_campaigns')).rows.map((r) => [r.id, r.piece_id]));
     const piezas = (await q("select id, title, copy, status, publish_on::text as publish_on, notion_id from pieces where not archived and (format = 'Correo' or channel = 'Email')")).rows;
-    const res = { campañas: lista.length, enviadas: 0, programadas: 0, piezas_cambiadas: 0, sin_pieza: 0 };
-    const vistos = [];
+    const res = { campañas: lista.length, enviadas: 0, programadas: 0, piezas_cambiadas: 0, piezas_creadas: 0, sin_pieza: 0 };
+    const vistos = [], porPieza = new Map();   // pieza → { dia (el primer envío), programada }
     for (const c of lista) {
       vistos.push(c.id);
       const enviada = c.status === 'sent', programada = ['scheduled', 'processing'].includes(c.status);
-      if (enviada) res.enviadas++; if (programada) res.programadas++;
+      if (enviada && !esReenvio(c)) res.enviadas++; if (programada && !esReenvio(c)) res.programadas++;
       const dia = enviada && c.updatedAt ? diaMadrid(c.updatedAt) : null;
-      const pieza = buscarPieza(c, piezas, antes.get(c.id));
-      if (!pieza && (enviada || programada)) res.sin_pieza++;
+      let pieza = buscarPieza(c, piezas, antes.get(c.id));
+      // Correo enviado desde noviembre sin pieza (y que no es un reenvío): se crea para que esté en el calendario.
+      if (!pieza && enviada && !esReenvio(c) && dia >= CREAR_DESDE) {
+        const titulo = String(c.name || 'Correo').replace(/^\s*\[[^\]]*\]\s*/, '').trim() || 'Correo';
+        pieza = (await q(`insert into pieces (title, format, channel, status, publish_on, notion_pending) values ($1, 'Correo', 'Email', 'Publicado', $2, true) returning id`, [titulo, dia])).rows[0].id;
+        await q('insert into piece_log (piece_id, user_id, what) values ($1, null, $2)', [pieza, `Creada desde AVANIA Funnels: correo «${c.name}» enviado el ${dia}.`]);
+        piezas.push({ id: pieza, title: titulo, status: 'Publicado', publish_on: dia, copy: null });
+        res.piezas_creadas++;
+      }
+      if (!pieza && (enviada || programada) && !esReenvio(c)) res.sin_pieza++;
       await q(`insert into email_campaigns (id, name, status, campaign_type, sent_on, created_at, updated_at, piece_id, synced_at)
                values ($1,$2,$3,$4,$5,$6,$7,$8, now())
                on conflict (id) do update set name = excluded.name, status = excluded.status, campaign_type = excluded.campaign_type, sent_on = excluded.sent_on,
                  created_at = excluded.created_at, updated_at = excluded.updated_at, piece_id = excluded.piece_id, synced_at = now()`,
       [c.id, c.name || 'Sin nombre', c.status || null, c.campaignType || null, dia, c.createdAt || null, c.updatedAt || null, pieza]);
       if (!pieza) continue;
+      const pp = porPieza.get(pieza) || {};
+      if (dia && (!pp.dia || dia < pp.dia)) pp.dia = dia;
+      if (programada) pp.programada = true;
+      porPieza.set(pieza, pp);
+    }
+    for (const [pieza, { dia, programada }] of porPieza) {
       const p = piezas.find((x) => x.id === pieza);
       let cambio = null;
-      if (enviada && (idx(p.status) < idx('Publicado') || p.publish_on !== dia)) {
+      if (dia && (idx(p.status) < idx('Publicado') || p.publish_on !== dia)) {
         const status = idx(p.status) < idx('Publicado') ? 'Publicado' : p.status;
-        await q(`update pieces set status = $2, publish_on = $3, updated_at = now(), notion_pending = (notion_id is not null) or notion_pending where id = $1`, [pieza, status, dia]);
+        await q(`update pieces set status = $2, publish_on = $3, my_task = case when $2 = 'Publicado' then null else my_task end, task_on = case when $2 = 'Publicado' then null else task_on end,
+                   updated_at = now(), notion_pending = (notion_id is not null) or notion_pending where id = $1`, [pieza, status, dia]);
         cambio = `AVANIA Funnels: el correo salió el ${dia}${p.publish_on && p.publish_on !== dia ? ` (estaba para el ${p.publish_on})` : ''}${status !== p.status ? `; pasa de «${p.status}» a «Publicado»` : ''}.`;
-        Object.assign(p, { status, publish_on: dia });
-      } else if (programada && idx(p.status) < idx('Programado')) {
-        await q(`update pieces set status = 'Programado', updated_at = now(), notion_pending = (notion_id is not null) or notion_pending where id = $1`, [pieza]);
+      } else if (!dia && programada && idx(p.status) < idx('Programado')) {
+        await q(`update pieces set status = 'Programado', my_task = null, task_on = null, updated_at = now(), notion_pending = (notion_id is not null) or notion_pending where id = $1`, [pieza]);
         cambio = `AVANIA Funnels: el correo está programado; pasa de «${p.status}» a «Programado».`;
-        p.status = 'Programado';
       }
       if (cambio) { await q('insert into piece_log (piece_id, user_id, what) values ($1, null, $2)', [pieza, cambio]); res.piezas_cambiadas++; }
     }

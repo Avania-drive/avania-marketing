@@ -43,6 +43,8 @@ if (process.env.DEMO_FUNNELS) {
     ('e2', 'Correo 2 — El doble check azul', 'scheduled', null, now(), null),
     ('e3', 'Newsletter de noviembre para clínicas', 'sent', '2026-11-11', now(), null) on conflict do nothing`, [c1 || null]);
 }
+// DEMO_FLUJO=1: aplica el flujo nuevo (tareas por paso, cada formato en su día, derivadas) como en producción.
+if (process.env.DEMO_FLUJO) { const { replanificar } = await import('../src/flujo.js'); console.log('flujo:', JSON.stringify(await replanificar())); }
 await q("insert into team_users (email, name, role, password_hash, must_change_password) values ('demo@avania.es', 'Pascual Vila', 'super_admin', $1, false)", [hashPassword('demo-clave-larga')]);
 const port = Number(process.argv[2] || 3905);
 app.listen(port, '127.0.0.1', () => console.log(`demo en http://127.0.0.1:${port}`));

@@ -51,6 +51,9 @@ globalThis.fetch = async (url, opts = {}) => {
       if (id === 'a1') return J({ posts: [{ _id: 'l1', publishedAt: '2026-11-25T10:00:00Z', platformPostUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:7300000000000000001/', content: 'Post', analytics: { impressions: 5000, likes: 80, comments: 12, shares: 3, clicks: 40 } }], pagination: { total: 1 } });
       return J({ posts: [] });
     }
+    if (url.includes('/posts?') && url.includes('status=scheduled')) return J({ posts: [
+      { _id: 's1', title: '', content: 'Post programado de prueba\nmás texto', platforms: [{ platform: 'linkedin', accountId: { _id: 'a1' }, scheduledFor: '2027-01-12T08:00:00Z' }] },
+      { _id: 's2', content: 'Del cliente', platforms: [{ platform: 'instagram', accountId: 'c1', scheduledFor: '2027-01-13T08:00:00Z' }] }] });
     return new Response('{}', { status: 404 });
   }
   if (String(url).startsWith('https://services.leadconnectorhq.com')) {
@@ -60,7 +63,9 @@ globalThis.fetch = async (url, opts = {}) => {
     const todas = [
       { id: 'e1', name: 'Correo 1 — Lanzamiento del canal', status: 'sent', updatedAt: '2026-11-21T08:30:00Z' },
       { id: 'e2', name: 'Correo 2: el doble check', status: 'scheduled', updatedAt: '2026-11-27T10:00:00Z' },
-      { id: 'e3', name: 'Newsletter suelta', status: 'sent', updatedAt: '2026-11-10T23:30:00Z' },
+      { id: 'e3', name: 'Newsletter suelta', status: 'sent', updatedAt: '2026-10-10T22:30:00Z' },
+      { id: 'e5', name: '[NEWS] Novedades de noviembre', status: 'sent', updatedAt: '2026-11-12T10:00:00Z' },
+      { id: 'e6', name: 'Correo 1 — Lanzamiento del canal resend-unopened', status: 'sent', updatedAt: '2026-11-24T10:00:00Z' },
       { id: 'e4', name: 'Borrada', status: 'sent', deleted: true }];
     const u = new URL(url), off = Number(u.searchParams.get('offset') || 0), lim = Number(u.searchParams.get('limit') || 10);
     return J({ campaigns: todas.slice(off, off + lim), total: todas.length });
@@ -243,6 +248,9 @@ const pz = (await ana.call('POST', '/api/contenidos/piezas', { title: 'Vídeo de
 let sy = await ana.call('POST', '/api/estadisticas/redes/sincronizar');
 ok('sincroniza 2 cuentas y 2 publicaciones', sy.j.resultado?.cuentas === 2 && sy.j.resultado?.publicaciones === 2, JSON.stringify(sy.j));
 ok('nunca pide datos de la cuenta del cliente', !zernioCalls.some((u) => /c1/.test(u)));
+ok('programado en Zernio → pieza Programado en su día', (await q("select format, status, publish_on::text as d, title from pieces where title = 'Post programado de prueba'")).rows.map((r) => `${r.format}|${r.status}|${r.d}`).join() === 'Post LinkedIn|Programado|2027-01-12');
+ok('lo programado del cliente ni se guarda', (await q("select count(*)::int as n from social_scheduled where account_id = 'c1'")).rows[0].n === 0);
+ok('publicado en noviembre sin pieza → se crea como Publicado', (await q("select status, publish_on::text as d from pieces where published_url like '%7300000000000000001%'")).rows.map((r) => `${r.status}|${r.d}`).join() === 'Publicado|2026-11-25');
 ok('no guarda nada del cliente', (await q("select count(*)::int as n from social_posts where id = 'pc' or account_id = 'c1'")).rows[0].n === 0);
 const pz2 = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas.find((p) => p.id === pz.id);
 ok('la pieza recibe las vistas del vídeo', pz2.views === 900 && pz2.reactions === 40 && pz2.stats_source === 'youtube', JSON.stringify(pz2));
@@ -263,25 +271,61 @@ ok('guarda el token sin enseñarlo', fn.j.funnels?.has_token === true && !JSON.s
 ok('token cifrado en settings', !(await q("select secret from settings where key = 'funnels'")).rows[0].secret.includes('pit-prueba'));
 ok('subcuenta sin permiso → 400 claro', (await sup.call('POST', '/api/ajustes/funnels/probar')).s === 400);
 await sup.call('PUT', '/api/ajustes/funnels', { location_id: 'LocAvania0123456789' });
-ok('probar cuenta las campañas', (await sup.call('POST', '/api/ajustes/funnels/probar')).j.campañas === 4);
+ok('probar cuenta las campañas', (await sup.call('POST', '/api/ajustes/funnels/probar')).j.campañas === 6);
 const c1 = (await ana.call('POST', '/api/contenidos/piezas', { title: 'Correo 1 — Lanzamiento', format: 'Correo', status: 'Guion', publish_on: '2026-12-10' })).j.pieza;
 const c2 = (await ana.call('POST', '/api/contenidos/piezas', { title: 'Correo 2 — El doble check azul', format: 'Correo', status: 'Guion', publish_on: '2026-12-17' })).j.pieza;
 let fs = await sup.call('POST', '/api/ajustes/funnels/sincronizar');
-ok('lee 3 campañas (la borrada no)', fs.j.resultado?.campañas === 3 && fs.j.resultado.enviadas === 2 && fs.j.resultado.programadas === 1, JSON.stringify(fs.j));
+ok('lee 5 campañas (la borrada no; el reenvío no cuenta como envío)', fs.j.resultado?.campañas === 5 && fs.j.resultado.enviadas === 3 && fs.j.resultado.programadas === 1, JSON.stringify(fs.j));
 let pzs = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas;
 const p1 = pzs.find((p) => p.id === c1.id), p2 = pzs.find((p) => p.id === c2.id);
-ok('correo enviado → Publicado con la fecha real', p1.status === 'Publicado' && p1.publish_on === '2026-11-21', JSON.stringify(p1));
+ok('correo enviado → Publicado con la fecha del primer envío (no la del reenvío)', p1.status === 'Publicado' && p1.publish_on === '2026-11-21' && !p1.my_task, JSON.stringify(p1));
+const nov = pzs.find((p) => p.title === 'Novedades de noviembre');
+ok('correo de noviembre sin pieza → se crea, sin la etiqueta [NEWS]', nov?.format === 'Correo' && nov.status === 'Publicado' && nov.publish_on === '2026-11-12', JSON.stringify(nov));
+ok('un reenvío nunca crea pieza propia', !pzs.some((p) => /resend/i.test(p.title)));
 ok('correo programado → Programado sin tocar la fecha', p2.status === 'Programado' && p2.publish_on === '2026-12-17');
 ok('queda en el historial', (await ana.call('GET', `/api/contenidos/piezas/${c1.id}/historial`)).j.historial.some((h) => /AVANIA Funnels: el correo salió el 2026-11-21/.test(h.what)));
 const suelta = fs.j.campañas.find((c) => c.id === 'e3');
-ok('la campaña sin pieza queda sin enlazar, con el día de Madrid', suelta && !suelta.piece_id && suelta.sent_on === '2026-11-11', JSON.stringify(suelta));
+ok('la de antes de noviembre queda sin pieza, con el día de Madrid', suelta && !suelta.piece_id && suelta.sent_on === '2026-10-11', JSON.stringify(suelta));
 ok('una segunda lectura no cambia nada más', (await sup.call('POST', '/api/ajustes/funnels/sincronizar')).j.resultado.piezas_cambiadas === 0);
 ok('pieza que no existe → 400', (await sup.call('PATCH', '/api/ajustes/funnels/campanas/e3', { piece_id: 'nada' })).s === 400);
 const cr = await sup.call('PATCH', '/api/ajustes/funnels/campanas/e3', { crear: true });
 const nuevaC = cr.j.campañas?.find((c) => c.id === 'e3');
 const pn = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas.find((p) => p.id === nuevaC?.piece_id);
-ok('crear la pieza desde la campaña', pn?.format === 'Correo' && pn.status === 'Publicado' && pn.publish_on === '2026-11-11', JSON.stringify(pn));
+ok('crear la pieza desde la campaña', pn?.format === 'Correo' && pn.status === 'Publicado' && pn.publish_on === '2026-10-11', JSON.stringify(pn));
 ok('desconectar Funnels', (await sup.call('PUT', '/api/ajustes/funnels', { token: '' })).j.funnels.has_token === false);
+
+console.log('Flujo de trabajo');
+const { tareaDe, enSemana, replanificar } = await import('../src/flujo.js');
+ok('enSemana: martes de la semana', enSemana('2027-01-13', 2) === '2027-01-12' && enSemana('2027-01-17', 2) === '2027-01-12');
+ok('tarea de un post aprobado', tareaDe({ format: 'Post LinkedIn', status: 'Aprobada', publish_on: '2027-02-02' }).my_task === 'Escribir el post' && tareaDe({ format: 'Post LinkedIn', status: 'Aprobada', publish_on: '2027-02-02' }).task_on === '2027-01-26');
+ok('una idea no lleva tarea', tareaDe({ format: 'Post LinkedIn', status: 'Idea', publish_on: '2027-02-02' }).my_task === null);
+let fp = await ana.call('POST', '/api/contenidos/piezas', { title: 'Post de flujo', format: 'Post LinkedIn', channel: 'LinkedIn', status: 'Aprobada', publish_on: '2027-02-02' });
+let todas = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas;
+const post = todas.find((p) => p.id === fp.j.pieza.id), hijasPost = todas.filter((p) => p.parent_id === post.id);
+ok('post aprobado: su tarea sale sola', post.my_task === 'Escribir el post' && post.task_on === '2027-01-26', JSON.stringify(post));
+ok('post aprobado: microvídeo el viernes y correo el miércoles', hijasPost.length === 2 && hijasPost.some((h) => h.format === 'Vídeo LinkedIn' && h.publish_on === '2027-02-05' && h.my_task === 'Escribir el guion del microvídeo') && hijasPost.some((h) => h.format === 'Correo' && h.publish_on === '2027-02-03'), JSON.stringify(hijasPost));
+let fpp = await ana.call('PATCH', `/api/contenidos/piezas/${post.id}`, { status: 'Guion' });
+ok('al pasar a Guion cambia la tarea', fpp.j.pieza.my_task === 'Revisar y programar el post' && fpp.j.pieza.task_on === '2027-01-31');
+ok('no se duplican las derivadas', (await ana.call('GET', '/api/contenidos/piezas')).j.piezas.filter((p) => p.parent_id === post.id).length === 2);
+await ana.call('PATCH', `/api/contenidos/piezas/${post.id}`, { publish_on: '2027-02-09' });
+todas = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas;
+ok('si el post cambia de fecha, sus derivadas se mueven igual', todas.filter((p) => p.parent_id === post.id).map((h) => h.publish_on).sort().join() === '2027-02-10,2027-02-12');
+await ana.call('PATCH', `/api/contenidos/piezas/${post.id}`, { my_task: 'Pedir la foto a Laura' });
+ok('una tarea escrita a mano se respeta', (await ana.call('PATCH', `/api/contenidos/piezas/${post.id}`, { publish_on: '2027-02-16' })).j.pieza.my_task === 'Pedir la foto a Laura');
+ok('programada: ya no queda tarea', (await ana.call('PATCH', `/api/contenidos/piezas/${post.id}`, { status: 'Programado' })).j.pieza.my_task === null);
+const fv = (await ana.call('POST', '/api/contenidos/piezas', { title: 'Vídeo de flujo', format: 'Vídeo largo', channel: 'YouTube Avania Clinical', status: 'Aprobada', publish_on: '2027-02-04' })).j.pieza;
+todas = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas;
+ok('vídeo aprobado: correo el mismo día, todavía sin shorts', todas.filter((p) => p.parent_id === fv.id).map((h) => `${h.format}@${h.publish_on}`).join() === 'Correo@2027-02-04');
+const fg = await ana.call('PATCH', `/api/contenidos/piezas/${fv.id}`, { status: 'Grabado' });
+todas = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas;
+const shorts = todas.filter((p) => p.parent_id === fv.id && p.format === 'Short').map((h) => h.publish_on).sort();
+ok('vídeo grabado: 5 shorts, uno al día después', fg.j.creadas === 5 && shorts.join() === '2027-02-05,2027-02-06,2027-02-07,2027-02-08,2027-02-09', JSON.stringify(shorts));
+ok('vídeo grabado: su tarea es editar', fg.j.pieza.my_task === 'Editar el vídeo largo' && fg.j.pieza.task_on === '2027-01-30');
+await q("update pieces set my_task = 'Tarea vieja', task_on = '2026-12-01' where id = $1", [fv.id]);
+const sueltaPost = (await ana.call('POST', '/api/contenidos/piezas', { title: 'Post en miércoles', format: 'Post LinkedIn', channel: 'LinkedIn', status: 'Idea', publish_on: '2027-03-03' })).j.pieza;
+const rp = await replanificar();
+ok('replanificar: borra tareas viejas y pone las del flujo', rp.tareas_borradas > 0 && (await q('select my_task from pieces where id = $1', [fv.id])).rows[0].my_task === 'Editar el vídeo largo', JSON.stringify(rp));
+ok('replanificar: el post pasa al martes de su semana', (await q('select publish_on::text as d from pieces where id = $1', [sueltaPost.id])).rows[0].d === '2027-03-02');
 
 console.log('Paso a/desde Notion');
 const props = toNotionProps({ title: 'Hola', status: 'Guion', publish_on: '2026-12-01', retention: 0.4, copy: 'x'.repeat(4000) });

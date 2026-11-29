@@ -2,6 +2,7 @@
 // - La clave de Notion se pega en Ajustes → Notion y se guarda cifrada en la tabla settings (nunca en el .env).
 // - Traer de Notion: lo de Notion pisa lo de aquí, salvo las piezas con un cambio local aún sin subir.
 // - Cada cambio hecho aquí se sube a Notion al momento; si falla, queda marcado y se reintenta en la siguiente sincronización.
+import { aplicarFlujo } from './flujo.js';
 import { q } from './db.js';
 import { encryptSecret, decryptSecret } from './crypto.js';
 import { fromNotionPage, toNotionProps, MAP } from './pieces.js';
@@ -99,7 +100,7 @@ async function doSync() {
       pages.push(...(j.results || []).filter((p) => p.object === 'page' && !p.in_trash && !p.archived));
       cursor = j.has_more ? j.next_cursor : null;
     } while (cursor);
-    const seen = new Set(); const parents = [];
+    const seen = new Set(); const parents = []; const cambiadas = [];
     for (const page of pages) {
       const row = fromNotionPage(page); seen.add(row.notion_id); parents.push([row.notion_id, row.parent_notion]);
       const cur = (await q('select id, notion_pending from pieces where notion_id = $1', [row.notion_id])).rows[0];
@@ -110,13 +111,15 @@ async function doSync() {
       } else if (!cur.notion_pending) {
         const r = await q(`update pieces set ${cols.map((c, i) => `${c} = $${i + 3}`).join(', ')}, notion_edited_at = $2, archived = false, updated_at = now()
                            where id = $1 and (notion_edited_at is distinct from $2 or archived)`, [cur.id, row.notion_edited_at, ...cols.map((c) => row[c])]);
-        if (r.rowCount) res.actualizadas++;
+        if (r.rowCount) { res.actualizadas++; cambiadas.push(cur.id); }
       }
     }
     for (const [child, parent] of parents) {
       await q(`update pieces c set parent_id = (select id from pieces where notion_id = $2) where c.notion_id = $1 and not c.notion_pending
                and c.parent_id is distinct from (select id from pieces where notion_id = $2)`, [child, parent]);
     }
+    // Lo cambiado en Notion sigue el flujo: su tarea al día y sus derivadas (se suben a Notion en la próxima vuelta).
+    for (const id of cambiadas) await aplicarFlujo(id);
     // Lo que se borró en Notion se archiva aquí (no se borra).
     const gone = await q('update pieces set archived = true, updated_at = now() where notion_id is not null and not archived and not notion_pending and not (notion_id = any($1::text[]))', [[...seen]]);
     res.archivadas = gone.rowCount;

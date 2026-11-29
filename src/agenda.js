@@ -4,7 +4,7 @@
 import { q } from './db.js';
 
 export const TZ = 'Europe/Madrid';
-export const PENDING_STATES = ['Idea', 'Aprobada', 'Guion'];
+export const PENDING_STATES = ['Idea', 'Aprobada', 'Guion', 'Grabado', 'Editado'];   // con tarea pendiente: todo lo que aún no está programado ni publicado
 export const AHEAD_DAYS = 2;
 
 // Fecha de hoy en Madrid (AAAA-MM-DD), sin depender de la zona del servidor.

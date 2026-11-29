@@ -70,9 +70,9 @@ export function askConfirm({ title, text = '', ok = 'Aceptar', danger = false })
 
 // Pide un texto. `save(texto)` se ejecuta al aceptar: si lanza un error, se enseña en la ventana y no se cierra.
 // Devuelve lo que devuelva `save` (o null si se cancela).
-export function askText({ title, label, value = '', ok = 'Guardar', hint = '', save }) {
+export function askText({ title, label, value = '', ok = 'Guardar', hint = '', save, type = 'text' }) {
   return new Promise((resolve) => {
-    const input = el('input', { id: 'ask-text', value, autocomplete: 'off', 'data-autofocus': '', maxlength: 100 });
+    const input = el('input', { id: 'ask-text', type, value, autocomplete: 'off', 'data-autofocus': '', maxlength: 100 });
     const err = el('div', { class: 'err', role: 'alert' });
     let result = null;
     const card = el('form', { class: 'card', onsubmit: async (e) => {

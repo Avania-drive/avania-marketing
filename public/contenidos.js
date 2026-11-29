@@ -4,10 +4,10 @@ import { el, api, toast, openModal, askConfirm, askText, icon, today, fmtDay, is
 
 const COL = { 'Vídeo largo': '#e4572e', Short: '#d4537e', Reel: '#7f5af0', Carrusel: '#1d9e75', Post: '#ba7517', Story: '#8a8a8a', 'Post LinkedIn': '#0a66c2', 'Vídeo LinkedIn': '#3b5bdb', Correo: '#0f766e' };
 const col = (f) => COL[f] || '#8a8a8a';
-const VIEWS = [['tablero', 'Tablero'], ['calendario', 'Calendario'], ['correos', 'Correos'], ['tareas', 'Mis tareas']];
+const VIEWS = [['calendario', 'Calendario'], ['ideas', 'Ideas'], ['tablero', 'Tablero'], ['tareas', 'Tareas'], ['correos', 'Correos']];
 const NOTION = (id) => `https://app.notion.com/p/${id}`;
 
-let meta = null, piezas = [], root = null, current = 'tablero';
+let meta = null, piezas = [], root = null, current = 'calendario';
 const st = { canal: '', formato: '', serie: '', buscar: '' };
 try { Object.assign(st, JSON.parse(localStorage.getItem('mk-contenidos-filtros') || '{}'), { buscar: '' }); } catch { /* sin filtros guardados */ }
 let month = new Date(); month.setDate(1);
@@ -20,9 +20,23 @@ const visible = () => {
   return piezas.filter((p) => (!st.canal || p.channel === st.canal) && (!st.formato || p.format === st.formato) && (!st.serie || p.series === st.serie)
     && (!b || `${p.title} ${p.my_task || ''} ${p.copy || ''}`.toLowerCase().includes(b)));
 };
-const late = (p) => p.task_on && p.task_on < today() && idx(p.status) < 5;
-// Tarea pendiente: con texto y fecha, y la pieza aún en Idea, Aprobada o Guion (como en «Mis tareas» y el correo).
-const pendingTask = (p) => Boolean(p.my_task && p.task_on && idx(p.status) < 3);
+const ABIERTA = (p) => !['Programado', 'Publicado', 'Revisado'].includes(p.status);
+// Paso siguiente al marcar la tarea como hecha (salta los estados que no tocan a ese formato).
+const SALTO = {
+  Short: { Aprobada: 'Editado', Guion: 'Editado', Grabado: 'Editado', Editado: 'Programado' },
+  Correo: { Idea: 'Aprobada', Aprobada: 'Guion', Guion: 'Programado', Grabado: 'Programado', Editado: 'Programado' },
+  'Post LinkedIn': { Aprobada: 'Guion', Guion: 'Programado', Grabado: 'Programado', Editado: 'Programado' },
+};
+const siguiente = (p) => (SALTO[p.format]?.[p.status]) || meta.estados[idx(p.status) + 1] || null;
+const hecha = (p) => { const to = siguiente(p); if (to) patch(p, { status: to }, `«${p.title.slice(0, 50)}» → ${to}`); };
+const late = (p) => p.task_on && p.task_on < today() && ABIERTA(p);
+// Tipo de acción de una tarea (para su color): se deduce del texto, sirva la automática o una escrita a mano.
+export const ACCIONES = { aprobar: 'Aprobar', escribir: 'Escribir', grabar: 'Grabar', editar: 'Editar o cortar', programar: 'Programar', correo: 'Correo', otra: 'Otra' };
+export const accion = (t) => { const x = String(t || '').toLowerCase();
+  return /correo/.test(x) ? 'correo' : /grabar/.test(x) ? 'grabar' : /editar|cortar|montar/.test(x) ? 'editar' : /programar|subir|publicar/.test(x) ? 'programar'
+    : /aprobar|revisar/.test(x) ? 'aprobar' : /escribir|guion|redactar/.test(x) ? 'escribir' : 'otra'; };
+// Tarea pendiente: con texto y fecha, y la pieza aún sin programar ni publicar.
+const pendingTask = (p) => Boolean(p.my_task && p.task_on && ABIERTA(p));
 const addDays = (s, n) => { const d = new Date(`${s}T12:00:00`); d.setDate(d.getDate() + n); return iso(d); };
 export const URG = { atrasada: 'atrasada', hoy: 'para hoy', pronto: 'en 1-2 días', luego: 'más adelante' };
 const urgency = (s) => (s < today() ? 'atrasada' : s === today() ? 'hoy' : s <= addDays(today(), 2) ? 'pronto' : 'luego');
@@ -40,7 +54,7 @@ function warnings() {
     el('ul', {}, t.map((p) => { const u = urgency(p.task_on); return el('li', { class: `u-${u}` },
       el('span', { class: 'aw' }, u === 'hoy' ? 'Hoy' : fmtDay(p.task_on)),
       el('button', { type: 'button', class: 'linkish', onclick: () => openPiece(p) }, p.my_task), el('span', { class: 'muted' }, ` · ${p.title}`),
-      el('button', { type: 'button', class: 'btn ghost small', title: `Hecha: pasa la pieza a ${meta.estados[idx(p.status) + 1]}`, onclick: () => move(p, 1) }, 'Hecha')); })));
+      el('button', { type: 'button', class: 'btn ghost small', title: `Hecha: pasa la pieza a ${siguiente(p)}`, onclick: () => hecha(p) }, 'Hecha')); })));
 }
 const chip = (f) => el('span', { class: 'fchip', style: `--c:${col(f)}` }, f || 'Sin formato');
 
@@ -49,7 +63,7 @@ async function load() {
 }
 
 export async function render(view, ctx) {
-  current = VIEWS.some(([k]) => k === view) ? view : 'tablero';
+  current = view === 'mis-tareas' ? 'tareas' : VIEWS.some(([k]) => k === view) ? view : 'calendario';
   await load();
   root = el('div', { class: 'contenidos' });
   root._ctx = ctx;
@@ -60,7 +74,7 @@ export async function render(view, ctx) {
 function draw() {
   if (!root) return;
   const n = meta.notion;
-  const pend = piezas.filter((p) => p.my_task && p.task_on && p.task_on <= today() && idx(p.status) < 3).length;
+  const pend = piezas.filter((p) => pendingTask(p) && p.task_on <= today()).length;
   const nPend = piezas.filter((p) => p.notion_pending).length;
   const status = n.has_token
     ? `Conectado con Notion${n.last_sync ? ` · última sincronización ${new Date(n.last_sync).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}${n.last_error ? ' · la última falló' : ''}`
@@ -77,11 +91,12 @@ function draw() {
     el('option', { value: '' }, label), list.map((v) => el('option', { value: v, selected: st[key] === v }, v)));
   const search = el('input', { type: 'search', placeholder: 'Buscar…', 'aria-label': 'Buscar piezas', value: st.buscar, oninput: (e) => { st.buscar = e.target.value; clearTimeout(draw.h); draw.h = setTimeout(() => { draw(); const s = root.querySelector('input[type=search]'); s?.focus(); s?.setSelectionRange(s.value.length, s.value.length); }, 200); } });
   const used = [...new Set(piezas.map((p) => p.format).filter(Boolean))];
-  const filters = el('div', { class: 'filters' }, sel('canal', meta.canales, 'Todos los canales'), sel('formato', meta.formatos, 'Todos los formatos'), sel('serie', meta.series, 'Todas las series'), search,
-    (st.canal || st.formato || st.serie || st.buscar) ? el('button', { type: 'button', class: 'btn ghost small', onclick: () => { Object.assign(st, { canal: '', formato: '', serie: '', buscar: '' }); saveFilters(); draw(); } }, 'Quitar filtros') : '');
+  st.serie = '';   // la serie ya no se usa para filtrar
+  const filters = el('div', { class: 'filters' }, sel('canal', meta.canales, 'Todos los canales'), sel('formato', meta.formatos, 'Todos los formatos'), search,
+    (st.canal || st.formato || st.buscar) ? el('button', { type: 'button', class: 'btn ghost small', onclick: () => { Object.assign(st, { canal: '', formato: '', serie: '', buscar: '' }); saveFilters(); draw(); } }, 'Quitar filtros') : '');
   const legend = el('div', { class: 'legend', 'aria-label': 'Colores por formato' }, used.map((f) => el('span', {}, el('i', { style: `background:${col(f)}` }), f)));
-  const body = current === 'calendario' ? calendar() : current === 'correos' ? emails() : current === 'tareas' ? tasks() : board();
-  root.replaceChildren(head, warnings(), tabs, filters, current === 'correos' || current === 'calendario' ? '' : legend, body);
+  const body = current === 'calendario' ? calendar() : current === 'correos' ? emails() : current === 'tareas' ? tasks() : current === 'ideas' ? ideas() : board();
+  root.replaceChildren(head, warnings(), tabs, filters, current === 'tablero' ? legend : '', body);
 }
 
 async function sync(e) {
@@ -100,7 +115,11 @@ async function patch(p, body, okMsg) {
   Object.assign(p, body); draw();
   try {
     const r = await api('PATCH', `/api/contenidos/piezas/${p.id}`, body);
-    Object.assign(p, r.pieza); draw();
+    Object.assign(p, r.pieza);
+    // Un cambio de estado o de fecha puede traer tarea nueva y piezas derivadas: se recarga todo.
+    if (['status', 'publish_on', 'format'].some((k) => k in body)) await load();
+    draw();
+    if (r.creadas) toast(`Se ${r.creadas === 1 ? 'ha creado 1 pieza derivada' : `han creado ${r.creadas} piezas derivadas`} (microvídeo, shorts o correo).`, 6000);
     if (r.notion?.ok === false) toast(`Guardado aquí, pero Notion no lo ha aceptado: ${r.notion.error}. Se reintentará.`, 7000);
     else if (okMsg) toast(okMsg);
     return true;
@@ -109,7 +128,6 @@ async function patch(p, body, okMsg) {
 function move(p, d) {
   const k = idx(p.status) + d; if (k < 0 || k >= meta.estados.length) return;
   const to = meta.estados[k];
-  if (d > 0 && to === 'Editado' && !p.drive_url) toast('Ojo: para pasar a Editado conviene tener el enlace del archivo (en la ficha).', 6000);
   patch(p, { status: to }, `«${p.title.slice(0, 50)}» → ${to}`);
 }
 
@@ -124,18 +142,19 @@ function card(p) {
   el('button', { type: 'button', class: 't', onclick: () => openPiece(p) }, p.title),
   el('div', { class: 'meta' }, p.publish_on ? `Sale el ${fmtDay(p.publish_on)}` : 'Sin fecha', kids ? ` · ${kids} derivada${kids > 1 ? 's' : ''}` : '',
     p.published_url ? [' · ', el('a', { href: p.published_url, target: '_blank', rel: 'noopener' }, 'ver publicado')] : ''),
-  p.my_task ? el('div', { class: 'task' + (late(p) ? ' late' : '') }, p.my_task, p.task_on ? ` · ${fmtDay(p.task_on)}` : '') : '',
+  p.my_task ? el('div', { class: `task acc-${accion(p.my_task)}` + (late(p) ? ' late' : '') }, p.my_task, p.task_on ? ` · ${fmtDay(p.task_on)}` : '') : '',
   el('div', { class: 'mv' }, k > 0 ? el('button', { type: 'button', class: 'btn ghost small', 'aria-label': `Mover a ${meta.estados[k - 1]}`, onclick: () => move(p, -1) }, `← ${meta.estados[k - 1]}`) : el('span'),
     k < meta.estados.length - 1 ? el('button', { type: 'button', class: 'btn ghost small', 'aria-label': `Mover a ${meta.estados[k + 1]}`, onclick: () => move(p, 1) }, `${meta.estados[k + 1]} →`) : ''));
   return c;
 }
 function board() {
   const v = visible().sort((a, b) => (a.publish_on || '9') < (b.publish_on || '9') ? -1 : 1);
-  return el('div', { class: 'board' }, meta.estados.map((e) => {
+  // Las ideas viven en su pestaña (almacén de ideas); el tablero empieza en Aprobada.
+  return el('div', { class: 'board' }, meta.estados.filter((e) => e !== 'Idea').map((e) => {
     const it = v.filter((p) => p.status === e);
     const colEl = el('section', { class: 'col', 'aria-label': e,
       ondragover: (ev) => { ev.preventDefault(); colEl.classList.add('over'); }, ondragleave: () => colEl.classList.remove('over'),
-      ondrop: (ev) => { ev.preventDefault(); colEl.classList.remove('over'); const p = byId(ev.dataTransfer.getData('text/plain')); if (p && p.status !== e) { const d = idx(e) - idx(p.status); if (d > 0 && idx(e) >= 4 && !p.drive_url) toast('Ojo: falta el enlace del archivo.', 5000); patch(p, { status: e }, `«${p.title.slice(0, 50)}» → ${e}`); } } },
+      ondrop: (ev) => { ev.preventDefault(); colEl.classList.remove('over'); const p = byId(ev.dataTransfer.getData('text/plain')); if (p && p.status !== e) { patch(p, { status: e }, `«${p.title.slice(0, 50)}» → ${e}`); } } },
     el('h2', {}, el('span', {}, e), el('span', { class: 'n' }, it.length)), it.map(card));
     return colEl;
   }));
@@ -174,9 +193,9 @@ const ev = (p, cls = '') => {
     [el('b', {}, prog ? '⏱ Programado' : p.status), ' ', p.title]);
 };
 const evTask = (p, cls = '') => {
-  const u = urgency(p.task_on);
-  return el('button', { type: 'button', class: `ev task-ev u-${u} ${cls}`, title: `Tarea (${URG[u]}) · ${p.my_task} · ${p.title}`, onclick: () => openPiece(p) },
-    el('span', { class: 'evl' }, el('b', {}, 'Tarea'), ' ', p.my_task), el('span', { class: 'evl evsub' }, p.title));
+  const u = urgency(p.task_on), k = accion(p.my_task);
+  return el('button', { type: 'button', class: `ev task-ev acc-${k}${u === 'atrasada' ? ' late' : ''} ${cls}`, title: `Tarea (${URG[u]}) · ${p.my_task} · ${p.title}`, onclick: () => openPiece(p) },
+    el('span', { class: 'evl' }, el('b', {}, u === 'atrasada' ? '⚠ ' : '', p.my_task)), el('span', { class: 'evl evsub' }, p.title));
 };
 function calendar() {
   const v = visible(), y = month.getFullYear(), m = month.getMonth();
@@ -198,7 +217,7 @@ function calendar() {
   const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'Qué ver en el calendario' }, [['todo', 'Todo'], ['tareas', 'Mis tareas'], ['pub', 'Publicaciones']].map(([k, t]) =>
     el('button', { type: 'button', class: (st.calVer || 'todo') === k ? 'on' : '', 'aria-pressed': String((st.calVer || 'todo') === k), onclick: () => { st.calVer = k; saveFilters(); draw(); } }, t)));
   const key = el('div', { class: 'legend callegend' },
-    showTask ? Object.entries(URG).map(([k, t]) => el('span', {}, el('i', { class: `u-${k}` }), `Tarea ${t}`)) : '',
+    showTask ? [...Object.entries(ACCIONES).filter(([k]) => k !== 'otra').map(([k, t]) => el('span', {}, el('i', { class: `acc-${k}` }), t)), el('span', {}, el('b', { class: 'latekey' }, '⚠'), 'Tarea atrasada')] : '',
     showPub ? [el('span', {}, el('i', { class: 'progkey' }), '⏱ Programado (listo)'), el('span', {}, el('i', { class: 'pubkey' }), 'Por salir, aún en preparación (Guion, Grabado…)'), el('span', {}, el('i', { class: 'donekey' }), 'Publicado'), el('span', {}, el('i', { class: 'overkey' }), '¿Salió? (fecha pasada sin marcar)')] : '');
   return el('div', {},
     el('div', { class: 'calhead' }, el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Mes anterior', onclick: () => go(-1) }, '←'),
@@ -235,19 +254,53 @@ function emails() {
 
 // ───────── Mis tareas ─────────
 function tasks() {
-  const v = visible().filter((p) => p.my_task && idx(p.status) < 3);
+  const v = visible().filter((p) => p.my_task && ABIERTA(p));
   const dated = v.filter((p) => p.task_on).sort((a, b) => (a.task_on < b.task_on ? -1 : 1)), undated = v.filter((p) => !p.task_on);
   const row = (p) => {
-    const next = meta.estados[idx(p.status) + 1];
-    return el('div', { class: 'tr' }, el('div', { class: `when${p.task_on ? ` u-${urgency(p.task_on)}` : ''}` },p.task_on ? (p.task_on === today() ? 'Hoy' : fmtDay(p.task_on)) : '—'),
-      el('div', { class: 'grow' }, el('div', { class: 'what' }, p.my_task),
-        el('div', { class: 'meta' }, chip(p.format), ' ', el('button', { type: 'button', class: 'linkish', onclick: () => openPiece(p) }, p.title), ` · ${p.status}`)),
-      el('button', { type: 'button', class: 'btn ghost small', title: `Hecha: pasa la pieza a ${next}`, onclick: () => move(p, 1) }, `Hecha → ${next}`));
+    const next = siguiente(p), k = accion(p.my_task);
+    return el('div', { class: `tr acc-${k}` }, el('div', { class: `when${p.task_on ? ` u-${urgency(p.task_on)}` : ''}` }, p.task_on ? (p.task_on === today() ? 'Hoy' : fmtDay(p.task_on)) : '—'),
+      el('div', { class: 'grow' }, el('div', { class: 'what' }, el('span', { class: 'accpill' }, ACCIONES[k]), ' ', p.my_task),
+        el('div', { class: 'meta' }, chip(p.format), ' ', el('button', { type: 'button', class: 'linkish', onclick: () => openPiece(p) }, p.title), ` · ${p.status}${p.publish_on ? ` · sale el ${fmtDay(p.publish_on)}` : ''}`)),
+      next ? el('button', { type: 'button', class: 'btn ghost small', title: `Hecha: pasa la pieza a ${next}`, onclick: () => hecha(p) }, `Hecha → ${next}`) : '');
   };
   return el('div', { class: 'tasks' },
     el('h2', { class: 'group' }, `Con fecha (${dated.length})`), dated.map(row),
-    el('h2', { class: 'group' }, `Sin fecha (${undated.length})`), undated.map(row),
-    el('p', { class: 'muted note' }, 'Solo aparecen las piezas en Idea, Aprobada o Guion con tarea escrita. Al marcarla como hecha, la pieza pasa al estado siguiente y sale de esta lista.'));
+    undated.length ? [el('h2', { class: 'group' }, `Sin fecha (${undated.length})`), undated.map(row)] : '',
+    el('p', { class: 'muted note' }, 'Cada pieza lleva la tarea de su paso: escribir, aprobar, grabar, editar, programar… Al marcarla como hecha, la pieza pasa al paso siguiente y le sale sola la tarea nueva (con su fecha, contando hacia atrás desde el día en que se publica).'));
+}
+
+// ───────── Ideas: el almacén ─────────
+function ideas() {
+  const v = visible().filter((p) => p.status === 'Idea').sort((a, b) => (a.created_at || a.title) < (b.created_at || b.title) ? 1 : -1);
+  const titulo = el('input', { type: 'text', placeholder: '¿Qué vamos a hacer? Escribe la idea…', 'aria-label': 'Nueva idea', required: true });
+  const formato = el('select', { 'aria-label': 'Formato' }, meta.formatos.map((x) => el('option', { value: x, selected: x === (st.formato || 'Post LinkedIn') }, x)));
+  const canal = el('select', { 'aria-label': 'Canal' }, el('option', { value: '' }, 'Canal…'), meta.canales.map((x) => el('option', { value: x, selected: x === (st.canal || (formato.value.includes('LinkedIn') ? 'LinkedIn' : '')) }, x)));
+  formato.addEventListener('change', () => { const c = formato.value.includes('LinkedIn') ? 'LinkedIn' : formato.value === 'Vídeo largo' || formato.value === 'Short' ? 'YouTube Avania Clinical' : formato.value === 'Correo' ? 'Email' : formato.value === 'Reel' ? 'Instagram' : ''; if (c && meta.canales.includes(c)) canal.value = c; });
+  const add = async (e) => {
+    e.preventDefault();
+    if (!titulo.value.trim()) return;
+    try {
+      const r = await api('POST', '/api/contenidos/piezas', { title: titulo.value.trim(), status: 'Idea', format: formato.value, channel: canal.value || null });
+      piezas.push(r.pieza); titulo.value = ''; draw(); toast('Idea guardada');
+    } catch (er) { toast(er.message); }
+  };
+  const aprobar = async (p) => {
+    let fecha = p.publish_on;
+    if (!fecha) {
+      fecha = await askText({ title: 'Aprobar la idea', label: '¿Qué día sale?', ok: 'Aprobar', type: 'date',
+        hint: p.format === 'Post LinkedIn' ? 'Los posts salen los martes; de él saldrán solos el microvídeo (viernes) y el correo (miércoles).' : p.format === 'Vídeo largo' ? 'Los vídeos salen los jueves; al grabarlo saldrán solos 5 shorts y el correo.' : 'Pon la fecha de publicación.',
+        save: async (x) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(x).trim())) throw new Error('Escribe la fecha así: 2027-01-12'); return String(x).trim(); } });
+      if (!fecha) return;
+    }
+    await patch(p, { status: 'Aprobada', publish_on: fecha }, `Aprobada: «${p.title.slice(0, 50)}»`);
+  };
+  return el('div', { class: 'ideas' },
+    el('form', { class: 'card ideaform', onsubmit: add }, titulo, formato, canal, el('button', { class: 'btn' }, icon('mas'), 'Guardar idea')),
+    el('p', { class: 'muted note' }, `${v.length} ${v.length === 1 ? 'idea' : 'ideas'} en el almacén. Al aprobar una idea se le pone fecha y entra en el calendario con su primera tarea.`),
+    el('div', { class: 'idealist' }, v.length ? v.map((p) => el('div', { class: 'idea', style: `--c:${col(p.format)}` },
+      el('div', { class: 'grow' }, el('button', { type: 'button', class: 'linkish t', onclick: () => openPiece(p) }, p.title),
+        el('div', { class: 'meta' }, chip(p.format), p.channel ? ` · ${p.channel}` : '', p.publish_on ? ` · para el ${fmtDay(p.publish_on)}` : '')),
+      el('button', { type: 'button', class: 'btn small', onclick: () => aprobar(p) }, 'Aprobar'))) : el('p', { class: 'muted' }, 'No hay ideas guardadas con estos filtros.')));
 }
 
 // ───────── Ficha de una pieza (crear y editar) ─────────
@@ -280,8 +333,6 @@ function openPiece(p) {
     });
     return s;
   };
-  const parents = piezas.filter((x) => x.id !== v.id && x.format !== 'Correo').sort((a, b) => (a.title < b.title ? -1 : 1));
-  const parentSel = el('select', {}, el('option', { value: '' }, '— Ninguna —'), parents.map((x) => el('option', { value: x.id, selected: v.parent_id === x.id }, x.title.length > 90 ? x.title.slice(0, 88) + '…' : x.title)));
   const kids = p ? piezas.filter((x) => x.parent_id === p.id) : [];
   const err = el('div', { class: 'err', role: 'alert' });
   const hist = el('div', { class: 'hist muted' });
@@ -293,7 +344,6 @@ function openPiece(p) {
     e.preventDefault(); err.textContent = '';
     const body = {};
     for (const [k, i] of Object.entries(f)) body[k] = i.value;
-    body.parent_id = parentSel.value || null;
     body.retention = retention.value === '' ? null : Number(retention.value) / 100;
     if (!body.title.trim()) { err.textContent = 'Falta el título'; return; }
     try {
@@ -320,27 +370,27 @@ function openPiece(p) {
       p?.notion_id ? el('a', { class: 'btn ghost small', href: NOTION(p.notion_id), target: '_blank', rel: 'noopener' }, icon('abrir'), 'Notion') : '',
       el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Cerrar', onclick: () => d.close() }, '✕')),
     el('div', { class: 'pgrid' },
-      field('title', 'Título', inp('title', 'text', { required: true, 'data-autofocus': '' }), true),
+      field('title', 'Qué vamos a hacer', inp('title', 'text', { required: true, 'data-autofocus': '', placeholder: 'Por ejemplo: post sobre los presupuestos que se quedan en el cajón' }), true),
       field('status', 'Estado', sel('status', meta.estados, null)),
       field('format', 'Formato', sel('format', meta.formatos)),
       field('channel', 'Canal', newable('channel', 'canal', meta.canales)),
-      field('series', 'Serie', newable('series', 'serie', meta.series)),
       field('publish_on', 'Fecha de publicación', inp('publish_on', 'date')),
-      el('div', { class: 'pf' }, el('label', { for: 'pz-parent' }, 'Sale de'), Object.assign(parentSel, { id: 'pz-parent' })),
-      field('my_task', 'Mi tarea (lo siguiente que hay que hacer)', inp('my_task'), true),
+      field('my_task', 'Tarea', inp('my_task', 'text', { placeholder: 'Se pone sola según el estado; si la escribes tú, se respeta' }), true),
       field('task_on', 'Fecha de la tarea', inp('task_on', 'date')),
-      field('copy', v.format === 'Correo' ? 'Asunto o texto' : 'Copy (texto de la publicación)', area('copy', 4), true),
-      urlField('drive_url', 'Archivo (Drive o vídeo)'),
-      urlField('published_url', 'Enlace publicado')),
-    el('details', { class: 'results', open: v.result || v.views != null ? true : null }, el('summary', {}, 'Resultados'),
+      field('copy', v.format === 'Correo' ? 'Asunto o texto del correo' : 'Copy (texto de la publicación)', area('copy', 5), true),
+      el('div', { class: 'pf wide' }, el('label', {}, 'Notion'), p?.notion_id
+        ? el('a', { href: NOTION(p.notion_id), target: '_blank', rel: 'noopener' }, icon('abrir'), ' Abrir la página en Notion')
+        : el('span', { class: 'muted' }, meta.notion?.has_token ? 'Se crea en Notion al guardar.' : 'Notion sin conectar.'))),
+    el('details', { class: 'results', open: v.result || v.views != null || v.published_url ? true : null }, el('summary', {}, 'Resultados'),
       el('div', { class: 'pgrid' },
+        urlField('published_url', 'Enlace publicado'),
         field('result', 'Resultado', sel('result', meta.resultados)),
         field('views', 'Vistas', inp('views', 'number', { min: 0 })),
         field('interactions', 'Interacciones', inp('interactions', 'number', { min: 0 })),
         field('contacts', 'Contactos generados', inp('contacts', 'number', { min: 0 })),
         el('div', { class: 'pf' }, el('label', { for: 'pz-ret' }, 'Retención (%)'), Object.assign(retention, { id: 'pz-ret' })),
         field('result_notes', 'Notas de resultado', area('result_notes', 2), true))),
-    kids.length ? el('div', { class: 'kids' }, el('h3', {}, `Piezas derivadas (${kids.length})`),
+    kids.length ? el('div', { class: 'kids' }, el('h3', {}, `Salen de esta pieza (${kids.length})`),
       kids.map((x) => el('button', { type: 'button', class: 'ev wrap', style: `--c:${col(x.format)}`, onclick: () => { d.close(); openPiece(x); } }, el('b', {}, x.format), ' ', x.title))) : '',
     p ? el('details', { class: 'histbox', ontoggle: async (e) => { if (!e.target.open || hist.dataset.ok) return; hist.dataset.ok = '1'; try { const { historial } = await api('GET', `/api/contenidos/piezas/${p.id}/historial`); hist.replaceChildren(...(historial.length ? historial.map((h) => el('div', {}, `${new Date(h.at).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${h.who} · ${h.what}`)) : [el('div', {}, 'Sin cambios hechos desde aquí todavía.')])); } catch (er) { hist.textContent = er.message; } } },
       el('summary', {}, 'Historial'), hist) : '',

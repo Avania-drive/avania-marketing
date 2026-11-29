@@ -10,6 +10,7 @@ import { COOKIE, parseCookies, createSession, clearCookie, loadSession, requireU
 import { ESTADOS, FORMATOS, RESULTADOS, FIELDS, METRICS, EXTRA_METRICS, cleanPiece, isUuid } from './pieces.js';
 import { notionConfig, publicConfig, saveNotionConfig, testNotion, pushPiece, syncNotion } from './notion.js';
 import { optionsOf, KINDS } from './options.js';
+import { aplicarFlujo, moverDerivadas, replanificar } from './flujo.js';
 import { funnelsConfig, publicFunnels, saveFunnelsConfig, testFunnels, syncFunnels, listaCampañas, enlazarCampaña } from './funnels.js';
 import { zernioConfig, publicZernio, saveZernioConfig, testZernio, syncZernio, resumenRedes, listaCuentas, cambiarCuenta } from './zernio.js';
 import { agenda } from './agenda.js';
@@ -87,14 +88,14 @@ app.get('/api/apps', ...staff, wrap(async (_req, res) => {
 // ───────── Contenidos ─────────
 const PIECE_COLS = `p.id, p.notion_id, p.title, p.status, p.format, p.channel, p.series, p.publish_on, p.my_task, p.task_on, p.published_url, p.drive_url,
   p.copy, p.result, p.views, p.interactions, p.contacts, p.retention, p.result_notes, p.parent_id, p.notion_pending, p.updated_at,
-  p.impressions, p.reactions, p.comments, p.shares, p.clicks, p.watch_minutes, p.stats_at, p.stats_source`;
+  p.impressions, p.reactions, p.comments, p.shares, p.clicks, p.watch_minutes, p.stats_at, p.stats_source, p.created_at`;
 const getPiece = async (id) => (await q(`select ${PIECE_COLS} from pieces p where p.id = $1 and not p.archived`, [id])).rows[0];
 const log = (pieceId, userId, what) => q('insert into piece_log (piece_id, user_id, what) values ($1,$2,$3)', [pieceId, userId, what]);
 const LABEL = { title: 'título', status: 'estado', format: 'formato', channel: 'canal', series: 'serie', publish_on: 'fecha de publicación', my_task: 'tarea', task_on: 'fecha de la tarea', published_url: 'enlace publicado', drive_url: 'archivo', copy: 'copy', result: 'resultado', views: 'vistas', interactions: 'interacciones', contacts: 'contactos', retention: 'retención', result_notes: 'notas de resultado', parent_id: 'pieza madre', impressions: 'impresiones', reactions: 'reacciones', comments: 'comentarios', shares: 'compartidos', clicks: 'clics', watch_minutes: 'minutos vistos' };
 
 app.get('/api/contenidos/meta', ...staff, wrap(async (_req, res) => {
   const { canales, series } = await optionsOf();
-  res.json({ estados: ESTADOS, formatos: FORMATOS, canales, series, resultados: RESULTADOS, notion: publicConfig(await notionConfig()) });
+  res.json({ estados: ESTADOS.filter((e) => e !== 'Revisado'), formatos: FORMATOS, canales, series, resultados: RESULTADOS, notion: publicConfig(await notionConfig()) });
 }));
 
 // Avisos: tareas atrasadas, de hoy y de los 2 próximos días, y lo que se publica (para el panel y el menú).
@@ -153,7 +154,9 @@ app.post('/api/contenidos/piezas', ...staff, wrap(async (req, res) => {
   const r = await q(`insert into pieces (${cols.join(', ')}, notion_pending) values (${cols.map((_, i) => `$${i + 1}`).join(', ')}, true) returning id`, cols.map((c) => v[c] ?? null));
   const id = r.rows[0].id;
   await log(id, req.user.id, 'Creó la pieza');
+  const creadas = await aplicarFlujo(id);
   const notion = await pushPiece(id);
+  for (const h of creadas) await pushPiece(h);
   res.status(201).json({ pieza: await getPiece(id), notion });
 }));
 app.patch('/api/contenidos/piezas/:id', ...staff, wrap(async (req, res) => {
@@ -169,8 +172,15 @@ app.patch('/api/contenidos/piezas/:id', ...staff, wrap(async (req, res) => {
   const toNotion = keys.some((k) => !EXTRA_METRICS.includes(k));   // las métricas solo de aquí no se suben a Notion
   await q(`update pieces set ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now()${stats}${toNotion ? ', notion_pending = notion_id is not null or notion_pending' : ''} where id = $1`, [cur.id, ...keys.map((k) => v[k])]);
   await log(cur.id, req.user.id, keys.includes('status') ? `Estado: ${cur.status} → ${v.status}` : `Cambió ${keys.map((k) => LABEL[k]).join(', ')}`);
-  const notion = toNotion ? await pushPiece(cur.id, keys) : { skipped: true };
-  res.json({ pieza: await getPiece(cur.id), notion });
+  // Flujo: tarea del nuevo paso, derivadas (microvídeo, shorts, correo) y, si cambia la fecha, las derivadas se mueven.
+  let creadas = [];
+  if (keys.some((k) => ['status', 'publish_on', 'format'].includes(k))) {
+    if (keys.includes('publish_on')) await moverDerivadas(cur.id, cur.publish_on && String(cur.publish_on).slice(0, 10), v.publish_on);
+    creadas = await aplicarFlujo(cur.id);
+  }
+  const notion = creadas.length || keys.some((k) => ['status', 'publish_on', 'format'].includes(k)) ? await pushPiece(cur.id) : toNotion ? await pushPiece(cur.id, keys) : { skipped: true };
+  for (const h of creadas) await pushPiece(h);
+  res.json({ pieza: await getPiece(cur.id), notion, creadas: creadas.length });
 }));
 app.delete('/api/contenidos/piezas/:id', ...staff, wrap(async (req, res) => {
   if (!isUuid(req.params.id)) throw fail(404, 'No encontrada');
@@ -325,6 +335,21 @@ if (!process.env.MARKETING_NO_LISTEN) {
       if (c.has_token && (!c.last_sync || Date.now() - Date.parse(c.last_sync) > 6 * 3600e3 - 60e3)) await sincronizarZernio();
     } catch (e) { console.error('estadísticas de Zernio:', e.message); }
   };
+  // Una sola vez (29-nov-2026): nuevo flujo de Contenidos. Borra las tareas, coloca cada formato en su día, trae lo de
+  // Funnels y Zernio (enviado, publicado y programado), crea las derivadas y pone a cada pieza su tarea.
+  setTimeout(async () => {
+    try {
+      if ((await q("select 1 from settings where key = 'replan_flujo_2026_11_29'")).rowCount) return;
+      const r = await replanificar({ antesDeTareas: async () => {
+        const out = {};
+        try { if ((await funnelsConfig()).has_token) out.funnels = await sincronizarFunnels(); } catch (e) { out.funnels = { error: e.message }; }
+        try { if ((await zernioConfig()).has_token) out.zernio = await sincronizarZernio(); } catch (e) { out.zernio = { error: e.message }; }
+        return out;
+      } });
+      await q("insert into settings (key, value) values ('replan_flujo_2026_11_29', $1::jsonb) on conflict (key) do nothing", [JSON.stringify({ at: new Date().toISOString(), ...r })]);
+      console.log('nuevo flujo de Contenidos aplicado:', JSON.stringify(r));
+    } catch (e) { console.error('nuevo flujo de Contenidos:', e.message); }
+  }, 5e3).unref();
   // AVANIA Funnels: correos enviados, cada 6 horas.
   const tickFunnels = async () => {
     try {

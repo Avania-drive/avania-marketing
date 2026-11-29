@@ -108,10 +108,10 @@ function shell() {
     el('nav', { class: 'main-nav', 'aria-label': 'Aplicaciones' },
       link('#/inicio', 'inicio', 'Inicio'),
       el('div', { class: 'av-group' }, 'Aplicaciones'),
-      link('#/contenidos/tablero', 'contenidos', 'Contenidos'),
+      link('#/contenidos/calendario', 'contenidos', 'Contenidos'),
       el('div', { class: 'av-sub', 'data-of': 'contenidos' },
-        link('#/contenidos/tablero', '', 'Tablero'), link('#/contenidos/calendario', '', 'Calendario'),
-        link('#/contenidos/correos', '', 'Correos'), link('#/contenidos/tareas', '', 'Mis tareas')),
+        link('#/contenidos/calendario', '', 'Calendario'), link('#/contenidos/ideas', '', 'Ideas'), link('#/contenidos/tablero', '', 'Tablero'),
+        link('#/contenidos/tareas', '', 'Tareas'), link('#/contenidos/correos', '', 'Correos')),
       link('#/estadisticas', 'estadisticas', 'Estadísticas')),
     el('span', { class: 'av-grow' }),
     el('div', { class: 'av-foot' },
@@ -127,7 +127,7 @@ function shell() {
 async function navBadge() {
   try {
     const a = await api('GET', '/api/contenidos/avisos');
-    const nav = document.querySelector('.av-side .main-nav > .av-nav[data-h="#/contenidos/tablero"]');
+    const nav = document.querySelector('.av-side .main-nav > .av-nav[data-h="#/contenidos/calendario"]');
     if (!nav) return;
     nav.querySelector('.navbadge')?.remove();
     const n = a.atrasadas.length + a.hoy.length;
@@ -161,7 +161,7 @@ async function inicioView() {
     el('div', { class: 'pagehead' }, el('h1', {}, `${hora < 14 ? 'Buenos días' : hora < 21 ? 'Buenas tardes' : 'Buenas noches'}${me.name ? `, ${me.name.split(' ')[0]}` : ''}`)),
     el('p', { class: 'muted' }, 'Las aplicaciones de marketing de AVANIA, en un solo sitio.'),
     avisos,
-    el('div', { class: 'appgrid' }, apps.map((a) => el('a', { class: 'card appcard', href: a.slug === 'contenidos' ? '#/contenidos/tablero' : `#/${a.slug}` },
+    el('div', { class: 'appgrid' }, apps.map((a) => el('a', { class: 'card appcard', href: a.slug === 'contenidos' ? '#/contenidos/calendario' : `#/${a.slug}` },
       el('span', { class: 'appic' }, icon(a.slug)), el('b', {}, a.name), el('span', { class: 'muted' }, a.description))),
     el('div', { class: 'card appcard soon', 'aria-disabled': 'true' }, el('span', { class: 'appic' }, icon('mas')), el('b', {}, 'Próximas aplicaciones'), el('span', { class: 'muted' }, 'Aquí irán apareciendo las siguientes.'))),
   ];
