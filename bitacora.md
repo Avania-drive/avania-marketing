@@ -165,3 +165,11 @@ YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado 
   quitó el vídeo de origen (no se puede saber con seguridad). Zernio no tiene nada programado (lo programado de LinkedIn
   no pasa por Zernio). Copia previa: `/root/backups/avania-marketing/pieces-2026-11-29-antes-del-flujo.sql`.
 - 143 pruebas bien. Probado en Chromium (1360 y 390). Reiniciado `avania-marketing` dos veces.
+
+## 29-nov-2026 · Vídeo 4 duplicado y Notion puesto al día desde aquí
+
+- «Vídeo 4 — El dinero que tienes parado en presupuestos» (14-ene) archivado: es el mismo que «Grabar video 4
+  Presupuestos» (8-dic), que se queda. El Correo 4 (ya escrito) pasa a ese vídeo y sale el 8-dic; los Reels 4A, 4B y 4C
+  cuelgan ahora de él (fechas sin tocar). Archivado también el correo vacío que el flujo había creado para ese vídeo.
+- Pascual: «lo de la base de datos es lo correcto, no lo de Notion». Se marcaron todas las piezas como pendientes y la
+  sincronización subió las 123 enteras (fechas, estados, tareas, enlaces) a Notion: 0 fallos, 0 cambios traídos de vuelta.
