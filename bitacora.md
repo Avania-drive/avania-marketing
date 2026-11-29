@@ -193,3 +193,13 @@ YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado 
   (día, estado y tarea), y huecos «Falta…» si a un post o vídeo sin publicar le falta su correo, microvídeo o shorts.
 - Ficha: «Este correo anuncia» / «Sale de» con enlace a la pieza madre.
 - Probado en Chromium con los datos reales (1360 y 390). 143 pruebas bien. Sin reinicio.
+
+## 2026-11-29 · Calendario: camino con flechas de cada familia
+
+- Al pasar el ratón por una pieza del calendario, además de iluminarse su familia, se numeran sus pasos (1, 2, 3…)
+  y se dibuja el camino con flechas curvas de un paso al siguiente, del color de la familia.
+- Orden de los pasos: por fecha; el mismo día, primero la tarea y luego lo que sale. Las tareas de los shorts dicen de
+  qué short son («Cortar el short del vídeo largo (short 3)»).
+- Encima del calendario, una franja con el camino entero («L5 Camino: 1 Escribir el correo… → 2 Grabar el microvídeo →
+  3 Sale el post → …»), con los pasos que caen en otro mes. Si es largo, tapa la leyenda y no mueve el calendario.
+- Solo en escritorio (en el móvil el calendario es la agenda). Probado con datos reales en Chromium (1360 y 390).

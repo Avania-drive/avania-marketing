@@ -436,3 +436,30 @@ table.stat td.heat { background: hsl(var(--h) 72% 46% / .17); color: hsl(var(--h
 .cad .red-ig .redb { background: linear-gradient(45deg, #f09433, #dc2743 55%, #bc1888); } .cad .red-ig { color: #c0266b; }
 .cad .red-li .redb { background: #0a66c2; font-family: Georgia, serif; font-size: 9.5px; } .cad .red-li { color: #0a5bb0; }
 .cad .red-mail .redb { background: #7c5cc4; font-size: 9px; } .cad .red-mail { color: #6a4bb3; }
+/* Camino de una familia en el calendario: pasos numerados, flechas y la ruta entera encima */
+.cal { position: relative; }
+.cal .ev { position: relative; }
+.cal.fam-focus .ev.fam-on[data-paso] { overflow: visible; }
+.cal.fam-focus .ev.fam-on[data-paso]::before { content: attr(data-paso); position: absolute; z-index: 3; top: -6px; left: -7px; min-width: 16px; height: 16px; padding: 0 3px; box-sizing: border-box;
+  border-radius: 999px; background: hsl(var(--fh, 200) 62% 42%); color: #fff; font: 800 10px/16px Inter, system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px var(--panel); }
+.cal.fam-focus .ev.fam-on[data-paso] .evl { overflow: hidden; text-overflow: ellipsis; }
+.camino { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: visible; }
+.camino path:not(.punta) { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: camino-trazo .45s ease-out forwards; opacity: .9; }
+@keyframes camino-trazo { to { stroke-dashoffset: 0; } }
+.camino .punta { opacity: 0; animation: camino-punta .15s ease-out forwards; }
+@keyframes camino-punta { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .camino path, .camino .punta { animation: none; stroke-dashoffset: 0; opacity: 1; } }
+.famruta-sitio { position: relative; height: 36px; margin: 0 0 8px; }
+.famruta { --fh: 200; position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; min-height: 36px; box-sizing: border-box;
+  padding: 5px 10px; border: 1px dashed var(--line); border-radius: 8px; background: var(--bg, var(--panel)); font-size: 12.5px; }
+.famruta.on { border-style: solid; border-color: hsl(var(--fh) 62% 42% / .55); background: hsl(var(--fh) 70% 96%); box-shadow: 0 -6px 18px #0000001a; }
+:root[data-theme="dark"] .famruta.on { background: hsl(var(--fh) 40% 14%); }
+.famruta-t { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.fampaso, .famflecha, .famruta-t { flex: none; white-space: nowrap; }
+.fampaso { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 3px; border-radius: 999px; background: var(--panel); border: 1px solid hsl(var(--fh) 62% 42% / .35); }
+.fampaso b { display: inline-block; min-width: 16px; height: 16px; border-radius: 999px; background: hsl(var(--fh) 62% 42%); color: #fff; font-size: 10px; line-height: 16px; text-align: center; }
+.fampaso.t { border-style: dashed; }
+.fampaso.ok { opacity: .7; }
+.fampaso small { color: var(--muted); }
+.famflecha { color: hsl(var(--fh) 62% 42%); font-weight: 800; }
+@media (max-width: 600px) { .famruta-sitio { display: none; } }

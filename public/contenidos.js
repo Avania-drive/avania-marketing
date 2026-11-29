@@ -193,16 +193,87 @@ const famBadge = (p) => {
   const hija = f.madre.id !== p.id;
   return el('span', { class: `fam${hija ? ' hija' : ''}`, style: `--fh:${f.hue}`, title: hija ? `Sale de ${f.code}: ${f.madre.title}` : `${f.code}: ${f.madre.title}` }, hija ? `↳ ${f.code}` : f.code);
 };
-// Al pasar por una pieza del calendario se resalta su familia (y se apaga lo demás).
+// Pasos de una familia, en orden: cada tarea y cada salida (el mismo día, primero la tarea y luego lo que sale).
+const NOMBRE_PIEZA = { 'Post LinkedIn': 'Sale el post', 'Vídeo largo': 'Sale el vídeo', 'Vídeo LinkedIn': 'Sale el microvídeo', Correo: 'Sale el correo', Short: 'Sale el short', Reel: 'Sale el reel' };
+function pasosFamilia(code) {
+  const f = [...FAM.values()].find((x) => x.code === code); if (!f) return [];
+  const ps = piezas.filter((p) => p.id === f.madre.id || p.parent_id === f.madre.id);
+  const pasos = [];
+  for (const p of ps) {
+    const nShort = p.format === 'Short' ? (/short\s*(\d+)/i.exec(p.title) || [])[1] : null;
+    if (pendingTask(p)) pasos.push({ key: `${p.id}:t`, fecha: p.task_on, tarea: true, texto: `${p.my_task}${nShort ? ` (short ${nShort})` : ''}`, p });
+    if (p.publish_on) pasos.push({ key: `${p.id}:p`, fecha: p.publish_on, tarea: false, texto: `${PUBLICADA(p) ? '✓ ' : ''}${NOMBRE_PIEZA[p.format] || 'Sale'}${nShort ? ` ${nShort}` : ''}`, p });
+  }
+  const madreAntes = (a, b) => (a.p.id === f.madre.id ? -1 : b.p.id === f.madre.id ? 1 : 0);
+  pasos.sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.tarea !== b.tarea ? (a.tarea ? -1 : 1) : madreAntes(a, b) || (a.p.title < b.p.title ? -1 : 1)));
+  return pasos.map((x, i) => ({ ...x, n: i + 1 }));
+}
+// Al pasar por una pieza del calendario se resalta su familia, se numeran sus pasos y se dibuja el camino con flechas.
+const SVGNS = 'http://www.w3.org/2000/svg';
+const borde = (r, hacia) => { // punto del borde del rectángulo r en dirección al punto «hacia»
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2, dx = hacia.x - cx, dy = hacia.y - cy;
+  if (!dx && !dy) return { x: cx, y: cy };
+  const t = Math.min(dx ? (r.w / 2) / Math.abs(dx) : Infinity, dy ? (r.h / 2) / Math.abs(dy) : Infinity);
+  return { x: cx + dx * t, y: cy + dy * t };
+};
+const RUTA_VACIA = () => el('span', { class: 'muted' }, 'Pasa el ratón por un post, un vídeo o un correo y verás su camino: los pasos en orden, con flechas.');
+function dibujarCamino(cont, code) {
+  cont.querySelector('.camino')?.remove();
+  cont.querySelectorAll('[data-paso]').forEach((x) => delete x.dataset.paso);
+  const ruta = cont.parentElement?.querySelector('.famruta');  // encima del calendario; si crece, tapa la leyenda, no empuja el calendario
+  if (!code) { ruta?.classList.remove('on'); ruta?.replaceChildren(RUTA_VACIA()); return; }
+  const pasos = pasosFamilia(code), f = [...FAM.values()].find((x) => x.code === code);
+  const base = cont.getBoundingClientRect();
+  const puntos = [];
+  for (const s of pasos) {
+    const b = cont.querySelector(`[data-paso-key="${s.key}"]`); if (!b) continue;
+    b.dataset.paso = s.n;
+    const r = b.getBoundingClientRect();
+    puntos.push({ x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height });
+  }
+  if (ruta) {
+    ruta.classList.add('on'); ruta.style.setProperty('--fh', f.hue);
+    ruta.replaceChildren(el('span', { class: 'famruta-t' }, famBadge(f.madre), ' Camino:'),
+      ...pasos.flatMap((s, i) => [i ? el('span', { class: 'famflecha', 'aria-hidden': 'true' }, '→') : '',
+        el('span', { class: `fampaso${s.tarea ? ' t' : ''}${PUBLICADA(s.p) && !s.tarea ? ' ok' : ''}` }, el('b', {}, s.n), ` ${s.texto} `, el('small', {}, fmtDay(s.fecha)))]));
+  }
+  if (puntos.length < 2) return;
+  const color = `hsl(${f.hue} 62% 42%)`;
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('class', 'camino'); svg.setAttribute('width', base.width); svg.setAttribute('height', base.height); svg.setAttribute('aria-hidden', 'true');
+  for (let i = 1; i < puntos.length; i++) {
+    const a = puntos[i - 1], b = puntos[i];
+    const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    const p0 = borde(a, cb), p1 = borde(b, ca);
+    // Curva suave: se dobla hacia un lado para no tapar el texto cuando van en la misma columna o fila.
+    const mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2, dx = p1.x - p0.x, dy = p1.y - p0.y, len = Math.hypot(dx, dy) || 1;
+    const curva = Math.min(40, len * 0.25), qx = mx - (dy / len) * curva, qy = my + (dx / len) * curva;
+    const path = document.createElementNS(SVGNS, 'path');
+    path.setAttribute('d', `M${p0.x.toFixed(1)} ${p0.y.toFixed(1)} Q${qx.toFixed(1)} ${qy.toFixed(1)} ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`);
+    path.setAttribute('stroke', color); path.setAttribute('pathLength', '1');
+    path.style.animationDelay = `${(i - 1) * 70}ms`;
+    // Punta de flecha: triángulo en la dirección con la que llega la curva.
+    const ang = Math.atan2(p1.y - qy, p1.x - qx), L = 9, A = 0.45;
+    const punta = document.createElementNS(SVGNS, 'path');
+    punta.setAttribute('class', 'punta'); punta.setAttribute('fill', color);
+    punta.setAttribute('d', `M${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L${(p1.x - L * Math.cos(ang - A)).toFixed(1)} ${(p1.y - L * Math.sin(ang - A)).toFixed(1)} L${(p1.x - L * Math.cos(ang + A)).toFixed(1)} ${(p1.y - L * Math.sin(ang + A)).toFixed(1)}Z`);
+    punta.style.animationDelay = `${(i - 1) * 70 + 380}ms`;
+    svg.append(path, punta);
+  }
+  cont.append(svg);
+}
 const resaltarFamilia = (cont) => {
+  const apagar = () => { cont.dataset.focus = ''; cont.classList.remove('fam-focus'); cont.querySelectorAll('.fam-on').forEach((x) => x.classList.remove('fam-on')); dibujarCamino(cont, ''); };
   cont.addEventListener('mouseover', (e) => {
     const k = e.target.closest('[data-fam]')?.dataset.fam;
+    if (!k) { if (cont.dataset.focus && !e.target.closest('.day')) apagar(); return; }
     if (k === cont.dataset.focus) return;
-    cont.dataset.focus = k || '';
-    cont.classList.toggle('fam-focus', Boolean(k));
+    cont.dataset.focus = k;
+    cont.classList.add('fam-focus');
     cont.querySelectorAll('[data-fam]').forEach((x) => x.classList.toggle('fam-on', x.dataset.fam === k));
+    dibujarCamino(cont, k);
   });
-  cont.addEventListener('mouseleave', () => { cont.dataset.focus = ''; cont.classList.remove('fam-focus'); cont.querySelectorAll('.fam-on').forEach((x) => x.classList.remove('fam-on')); });
+  cont.addEventListener('mouseleave', apagar);
 };
 const RED = (p) => {
   const f = p.format || '', c = (p.channel || '').toLowerCase();
@@ -213,7 +284,7 @@ const RED = (p) => {
   return ['otro', '•', f || 'Sin formato'];
 };
 const redTag = (p) => { const [k, ini, txt] = RED(p); return el('span', { class: `evtop red-${k}` }, famBadge(p), el('i', { class: 'redb', 'aria-hidden': 'true' }, ini), txt); };
-const evBtn = (p, cls, extra, title, linea) => el('button', { type: 'button', class: `ev pub ${extra} ${cls}`, style: `--c:${col(p.format)};--fh:${famOf(p)?.hue ?? 200}`, 'data-fam': famOf(p)?.code || null, title, onclick: () => openPiece(p) },
+const evBtn = (p, cls, extra, title, linea) => el('button', { type: 'button', class: `ev pub ${extra} ${cls}`, style: `--c:${col(p.format)};--fh:${famOf(p)?.hue ?? 200}`, 'data-fam': famOf(p)?.code || null, 'data-paso-key': `${p.id}:p`, title, onclick: () => openPiece(p) },
   redTag(p), el('span', { class: 'evl' }, ...linea));
 const ev = (p, cls = '') => {
   if (PUBLICADA(p)) {
@@ -231,7 +302,7 @@ const ev = (p, cls = '') => {
 };
 const evTask = (p, cls = '') => {
   const u = urgency(p.task_on), k = accion(p.my_task);
-  return el('button', { type: 'button', class: `ev task-ev acc-${k}${u === 'atrasada' ? ' late' : ''} ${cls}`, style: `--fh:${famOf(p)?.hue ?? 200}`, 'data-fam': famOf(p)?.code || null, title: `Tarea (${URG[u]}) · ${p.my_task} · ${p.title}`, onclick: () => openPiece(p) },
+  return el('button', { type: 'button', class: `ev task-ev acc-${k}${u === 'atrasada' ? ' late' : ''} ${cls}`, style: `--fh:${famOf(p)?.hue ?? 200}`, 'data-fam': famOf(p)?.code || null, 'data-paso-key': `${p.id}:t`, title: `Tarea (${URG[u]}) · ${p.my_task} · ${p.title}`, onclick: () => openPiece(p) },
     el('span', { class: 'evl' }, el('b', {}, u === 'atrasada' ? '⚠ ' : '', p.my_task)), el('span', { class: 'evl evsub' }, famBadge(p), ' ', p.title));
 };
 function calendar() {
@@ -271,6 +342,7 @@ function calendar() {
       seg,
       el('button', { type: 'button', class: 'btn ghost small', onclick: () => go(0) }, 'Hoy'), el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Mes siguiente', onclick: () => go(1) }, '→')),
     resumenMes, key,
+    el('div', { class: 'famruta-sitio' }, el('div', { class: 'famruta', 'aria-live': 'polite' }, RUTA_VACIA())),
     (() => { const c = el('div', { class: 'cal' }, ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => el('div', { class: 'dow' }, d)), cells); resaltarFamilia(c); return c; })(),
     el('div', { class: 'agenda' }, agenda.length ? agenda : el('p', { class: 'muted' }, 'Nada este mes.')),
     showPub ? el('div', { class: 'tray' }, el('h2', {}, `Sin fecha de publicación (${none.length})`), el('div', { class: 'list' }, none.map((p) => el('button', { type: 'button', class: 'ev pub wrap', style: `--c:${col(p.format)}`, onclick: () => openPiece(p) }, redTag(p), el('span', { class: 'evl' }, el('b', {}, p.status), ' ', p.title))))) : '');
