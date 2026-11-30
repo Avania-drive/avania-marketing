@@ -205,6 +205,6 @@ YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado 
 - Solo en escritorio (en el móvil el calendario es la agenda). Probado con datos reales en Chromium (1360 y 390).
 
 ## 30-nov-2026 · Lo publicado, atenuado
-- Calendario y Cadenas: las piezas ya publicadas («Publicado» o «Revisado») se ven al 20 % de opacidad, como hechas.
+- Calendario y Cadenas: las piezas ya publicadas («Publicado» o «Revisado») se ven al 20 % de opacidad, como hechas. Subido al 40 % el mismo día a petición de Pascual.
   Al pasar el ratón (o al resaltar su familia) vuelven a verse enteras. Solo CSS (`marketing.css`).
 - Probado en Chromium (1360 y 390).

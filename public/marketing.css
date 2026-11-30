@@ -464,8 +464,8 @@ table.stat td.heat { background: hsl(var(--h) 72% 46% / .17); color: hsl(var(--h
 .famflecha { color: hsl(var(--fh) 62% 42%); font-weight: 800; }
 @media (max-width: 600px) { .famruta-sitio { display: none; } }
 
-/* Lo ya publicado queda atenuado al 20 %: está hecho. Al pasar el ratón o al resaltar su familia vuelve a verse entero (30-nov). */
-.ev.done, .cad.st-pub { opacity: .2; transition: opacity .12s; }
+/* Lo ya publicado queda atenuado al 40 %: está hecho. Al pasar el ratón o al resaltar su familia vuelve a verse entero (30-nov). */
+.ev.done, .cad.st-pub { opacity: .4; transition: opacity .12s; }
 .ev.done:hover, .ev.done:focus-visible, .cad.st-pub:hover, .cad.st-pub:focus-visible { opacity: 1; }
-.cal.fam-focus .ev.done:not(.fam-on) { opacity: .12; }
+.cal.fam-focus .ev.done:not(.fam-on) { opacity: .2; }
 .cal.fam-focus .ev.done.fam-on { opacity: 1; }
