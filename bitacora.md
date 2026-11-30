@@ -203,3 +203,8 @@ YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado 
 - Encima del calendario, una franja con el camino entero («L5 Camino: 1 Escribir el correo… → 2 Grabar el microvídeo →
   3 Sale el post → …»), con los pasos que caen en otro mes. Si es largo, tapa la leyenda y no mueve el calendario.
 - Solo en escritorio (en el móvil el calendario es la agenda). Probado con datos reales en Chromium (1360 y 390).
+
+## 30-nov-2026 · Lo publicado, atenuado
+- Calendario y Cadenas: las piezas ya publicadas («Publicado» o «Revisado») se ven al 20 % de opacidad, como hechas.
+  Al pasar el ratón (o al resaltar su familia) vuelven a verse enteras. Solo CSS (`marketing.css`).
+- Probado en Chromium (1360 y 390).
