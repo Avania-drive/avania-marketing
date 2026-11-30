@@ -469,3 +469,10 @@ table.stat td.heat { background: hsl(var(--h) 72% 46% / .17); color: hsl(var(--h
 .ev.done:hover, .ev.done:focus-visible, .cad.st-pub:hover, .cad.st-pub:focus-visible { opacity: 1; }
 .cal.fam-focus .ev.done:not(.fam-on) { opacity: .2; }
 .cal.fam-focus .ev.done.fam-on { opacity: 1; }
+
+/* LinkedIn: icono propio y flecha azul fija de cada post a su microvídeo (30-nov) */
+.ev .redb.li-ico { flex: none; width: 13px; height: 13px; min-width: 0; padding: 0; background: none; border-radius: 3px; }
+.li-enlaces { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: visible; }
+.li-enlaces path:not(.punta) { fill: none; stroke-width: 2; stroke-linecap: round; }
+.li-enlaces .hecho { opacity: .4; }
+.cal.fam-focus .li-enlaces { opacity: .15; transition: opacity .12s; }

@@ -1,6 +1,6 @@
 // Flujo de trabajo de Contenidos (29-nov-2026, a petición de Pascual):
 // - LinkedIn: idea (almacén) → aprobada → se escribe el post (sale los MARTES) → de él sale un microvídeo (VIERNES)
-//   y un correo del artículo (MIÉRCOLES).
+//   Sin correo: la estrategia de LinkedIn no lleva correos (30-nov, a petición de Pascual).
 // - YouTube: guion → aprobar → grabar → editar → publicar (JUEVES). Del vídeo grabado salen 5 shorts, uno al día
 //   después del vídeo, y un correo con un teaser sin spoiler (el mismo jueves).
 // - Cada estado lleva su tarea (texto + fecha antes de publicar). La tarea se recalcula sola al cambiar de estado
@@ -65,7 +65,6 @@ export async function derivadas(id) {
   const quiero = [];
   if (p.format === 'Post LinkedIn') {
     quiero.push({ format: 'Vídeo LinkedIn', channel: p.channel, publish_on: addDays(p.publish_on, 3), title: `Microvídeo — ${p.title}` });
-    quiero.push({ format: 'Correo', channel: 'Email', publish_on: addDays(p.publish_on, 1), title: `Correo del artículo — ${p.title}` });
   }
   if (p.format === 'Vídeo largo') {
     quiero.push({ format: 'Correo', channel: 'Email', publish_on: p.publish_on, title: `Correo del vídeo — ${p.title}` });

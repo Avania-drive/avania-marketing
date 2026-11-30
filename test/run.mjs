@@ -303,13 +303,13 @@ let fp = await ana.call('POST', '/api/contenidos/piezas', { title: 'Post de fluj
 let todas = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas;
 const post = todas.find((p) => p.id === fp.j.pieza.id), hijasPost = todas.filter((p) => p.parent_id === post.id);
 ok('post aprobado: su tarea sale sola', post.my_task === 'Escribir el post' && post.task_on === '2027-01-26', JSON.stringify(post));
-ok('post aprobado: microvídeo el viernes y correo el miércoles', hijasPost.length === 2 && hijasPost.some((h) => h.format === 'Vídeo LinkedIn' && h.publish_on === '2027-02-05' && h.my_task === 'Escribir el guion del microvídeo') && hijasPost.some((h) => h.format === 'Correo' && h.publish_on === '2027-02-03'), JSON.stringify(hijasPost));
+ok('post aprobado: microvídeo el viernes y sin correo', hijasPost.length === 1 && hijasPost.some((h) => h.format === 'Vídeo LinkedIn' && h.publish_on === '2027-02-05' && h.my_task === 'Escribir el guion del microvídeo'), JSON.stringify(hijasPost));
 let fpp = await ana.call('PATCH', `/api/contenidos/piezas/${post.id}`, { status: 'Guion' });
 ok('al pasar a Guion cambia la tarea', fpp.j.pieza.my_task === 'Revisar y programar el post' && fpp.j.pieza.task_on === '2027-01-31');
-ok('no se duplican las derivadas', (await ana.call('GET', '/api/contenidos/piezas')).j.piezas.filter((p) => p.parent_id === post.id).length === 2);
+ok('no se duplican las derivadas', (await ana.call('GET', '/api/contenidos/piezas')).j.piezas.filter((p) => p.parent_id === post.id).length === 1);
 await ana.call('PATCH', `/api/contenidos/piezas/${post.id}`, { publish_on: '2027-02-09' });
 todas = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas;
-ok('si el post cambia de fecha, sus derivadas se mueven igual', todas.filter((p) => p.parent_id === post.id).map((h) => h.publish_on).sort().join() === '2027-02-10,2027-02-12');
+ok('si el post cambia de fecha, sus derivadas se mueven igual', todas.filter((p) => p.parent_id === post.id).map((h) => h.publish_on).sort().join() === '2027-02-12');
 await ana.call('PATCH', `/api/contenidos/piezas/${post.id}`, { my_task: 'Pedir la foto a Laura' });
 ok('una tarea escrita a mano se respeta', (await ana.call('PATCH', `/api/contenidos/piezas/${post.id}`, { publish_on: '2027-02-16' })).j.pieza.my_task === 'Pedir la foto a Laura');
 ok('programada: ya no queda tarea', (await ana.call('PATCH', `/api/contenidos/piezas/${post.id}`, { status: 'Programado' })).j.pieza.my_task === null);

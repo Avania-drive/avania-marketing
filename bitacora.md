@@ -208,3 +208,13 @@ YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado 
 - Calendario y Cadenas: las piezas ya publicadas («Publicado» o «Revisado») se ven al 20 % de opacidad, como hechas. Subido al 40 % el mismo día a petición de Pascual.
   Al pasar el ratón (o al resaltar su familia) vuelven a verse enteras. Solo CSS (`marketing.css`).
 - Probado en Chromium (1360 y 390).
+
+## 30-nov-2026 · LinkedIn: post + microvídeo, sin correos, con flecha azul
+- Revisado contra el planificador social de AVANIA Funnels (Zernio no da publicaciones de LinkedIn): los 8 de noviembre
+  (4 posts + 4 microvídeos) cuadran en fecha y enlace con las piezas.
+- La estrategia de LinkedIn ya no lleva correos: el flujo deja de crear el «Correo del artículo» al aprobar un post
+  (`src/flujo.js`, prueba ajustada) y Cadenas ya no avisa de que falta. Archivadas las 21 piezas de correo que colgaban
+  de posts (todas en «Aprobada», sin texto ni campaña; se pueden recuperar). En Notion van a la papelera en la próxima sincronización.
+- Calendario: icono de LinkedIn de verdad en cada pieza de LinkedIn y flecha azul LinkedIn fija de cada post a su
+  microvídeo (si los dos caen en el mes). Al resaltar una familia, las azules se apagan. En el móvil (agenda) no hay flechas.
+- Probado en Chromium (1360 y 390). 143 pruebas bien.

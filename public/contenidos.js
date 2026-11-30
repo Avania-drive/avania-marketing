@@ -239,10 +239,17 @@ function dibujarCamino(cont, code) {
   }
   if (puntos.length < 2) return;
   const color = `hsl(${f.hue} 62% 42%)`;
+  const svg = lienzo('camino', base);
+  for (let i = 1; i < puntos.length; i++) svg.append(...flechaCurva(puntos[i - 1], puntos[i], color, (i - 1) * 70));
+  cont.append(svg);
+}
+const lienzo = (clase, base) => {
   const svg = document.createElementNS(SVGNS, 'svg');
-  svg.setAttribute('class', 'camino'); svg.setAttribute('width', base.width); svg.setAttribute('height', base.height); svg.setAttribute('aria-hidden', 'true');
-  for (let i = 1; i < puntos.length; i++) {
-    const a = puntos[i - 1], b = puntos[i];
+  svg.setAttribute('class', clase); svg.setAttribute('width', base.width); svg.setAttribute('height', base.height); svg.setAttribute('aria-hidden', 'true');
+  return svg;
+};
+// Flecha curva de la caja a a la caja b (rectángulos relativos al calendario). Devuelve el trazo y la punta.
+function flechaCurva(a, b, color, retraso = null) {
     const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 }, cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
     const p0 = borde(a, cb), p1 = borde(b, ca);
     // Curva suave: se dobla hacia un lado para no tapar el texto cuando van en la misma columna o fila.
@@ -251,16 +258,33 @@ function dibujarCamino(cont, code) {
     const path = document.createElementNS(SVGNS, 'path');
     path.setAttribute('d', `M${p0.x.toFixed(1)} ${p0.y.toFixed(1)} Q${qx.toFixed(1)} ${qy.toFixed(1)} ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`);
     path.setAttribute('stroke', color); path.setAttribute('pathLength', '1');
-    path.style.animationDelay = `${(i - 1) * 70}ms`;
+    if (retraso != null) path.style.animationDelay = `${retraso}ms`;
     // Punta de flecha: triángulo en la dirección con la que llega la curva.
     const ang = Math.atan2(p1.y - qy, p1.x - qx), L = 9, A = 0.45;
     const punta = document.createElementNS(SVGNS, 'path');
     punta.setAttribute('class', 'punta'); punta.setAttribute('fill', color);
     punta.setAttribute('d', `M${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L${(p1.x - L * Math.cos(ang - A)).toFixed(1)} ${(p1.y - L * Math.sin(ang - A)).toFixed(1)} L${(p1.x - L * Math.cos(ang + A)).toFixed(1)} ${(p1.y - L * Math.sin(ang + A)).toFixed(1)}Z`);
-    punta.style.animationDelay = `${(i - 1) * 70 + 380}ms`;
-    svg.append(path, punta);
+    if (retraso != null) punta.style.animationDelay = `${retraso + 380}ms`;
+    return [path, punta];
+}
+// Flechas azules fijas de cada post de LinkedIn a su microvídeo (los dos tienen que verse en el mes).
+// Se redibujan cuando cambia el tamaño del calendario; en el móvil (agenda) el calendario no se ve y no se dibuja nada.
+const LI_AZUL = '#0a66c2';
+function enlacesLinkedIn(cont) {
+  cont.querySelector('.li-enlaces')?.remove();
+  const base = cont.getBoundingClientRect();
+  if (!base.width) return;
+  const caja = (x) => { const r = x.getBoundingClientRect(); return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height }; };
+  const svg = lienzo('li-enlaces', base);
+  for (const v of cont.querySelectorAll('[data-li-de]')) {
+    const post = cont.querySelector(`[data-paso-key="${v.dataset.liDe}:p"]`);
+    if (!post) continue;
+    const g = document.createElementNS(SVGNS, 'g');
+    if (v.dataset.hecho && post.dataset.hecho) g.setAttribute('class', 'hecho');
+    g.append(...flechaCurva(caja(post), caja(v), LI_AZUL));
+    svg.append(g);
   }
-  cont.append(svg);
+  if (svg.childNodes.length) cont.prepend(svg);
 }
 const resaltarFamilia = (cont) => {
   const apagar = () => { cont.dataset.focus = ''; cont.classList.remove('fam-focus'); cont.querySelectorAll('.fam-on').forEach((x) => x.classList.remove('fam-on')); dibujarCamino(cont, ''); };
@@ -283,8 +307,18 @@ const RED = (p) => {
   if (/v[ií]deo/i.test(f) || c.includes('youtube')) return ['yt', 'YT', f === 'Vídeo largo' ? 'Vídeo YouTube' : (f || 'YouTube')];
   return ['otro', '•', f || 'Sin formato'];
 };
-const redTag = (p) => { const [k, ini, txt] = RED(p); return el('span', { class: `evtop red-${k}` }, famBadge(p), el('i', { class: 'redb', 'aria-hidden': 'true' }, ini), txt); };
-const evBtn = (p, cls, extra, title, linea) => el('button', { type: 'button', class: `ev pub ${extra} ${cls}`, style: `--c:${col(p.format)};--fh:${famOf(p)?.hue ?? 200}`, 'data-fam': famOf(p)?.code || null, 'data-paso-key': `${p.id}:p`, title, onclick: () => openPiece(p) },
+// Icono de LinkedIn (el «in» blanco sobre el cuadrado azul), dibujado aquí para no cargar nada de fuera.
+const LI_ICONO = () => {
+  const s = document.createElementNS(SVGNS, 'svg');
+  s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('class', 'redb li-ico'); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<rect width="16" height="16" rx="3" fill="#0a66c2"/><circle cx="4.3" cy="4.3" r="1.35" fill="#fff"/><rect x="3.2" y="6.3" width="2.2" height="6.5" fill="#fff"/>'
+    + '<path fill="#fff" d="M7.1 6.3h2.1v.9c.4-.6 1.1-1.1 2.2-1.1 1.8 0 2.5 1.1 2.5 3v3.7h-2.2V9.5c0-.8-.2-1.4-1-1.4s-1.4.6-1.4 1.4v3.3H7.1z"/>';
+  return s;
+};
+const redTag = (p) => { const [k, ini, txt] = RED(p); return el('span', { class: `evtop red-${k}` }, famBadge(p), k === 'li' ? LI_ICONO() : el('i', { class: 'redb', 'aria-hidden': 'true' }, ini), txt); };
+// Microvídeo de LinkedIn que sale de un post: se une a él con una flecha azul fija en el calendario.
+const liDe = (p) => (p.format === 'Vídeo LinkedIn' && p.parent_id && byId(p.parent_id)?.format === 'Post LinkedIn' ? p.parent_id : null);
+const evBtn = (p, cls, extra, title, linea) => el('button', { type: 'button', class: `ev pub ${extra} ${cls}`, style: `--c:${col(p.format)};--fh:${famOf(p)?.hue ?? 200}`, 'data-fam': famOf(p)?.code || null, 'data-paso-key': `${p.id}:p`, 'data-li-de': liDe(p), 'data-hecho': PUBLICADA(p) ? '1' : null, title, onclick: () => openPiece(p) },
   redTag(p), el('span', { class: 'evl' }, ...linea));
 const ev = (p, cls = '') => {
   if (PUBLICADA(p)) {
@@ -343,7 +377,8 @@ function calendar() {
       el('button', { type: 'button', class: 'btn ghost small', onclick: () => go(0) }, 'Hoy'), el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Mes siguiente', onclick: () => go(1) }, '→')),
     resumenMes, key,
     el('div', { class: 'famruta-sitio' }, el('div', { class: 'famruta', 'aria-live': 'polite' }, RUTA_VACIA())),
-    (() => { const c = el('div', { class: 'cal' }, ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => el('div', { class: 'dow' }, d)), cells); resaltarFamilia(c); return c; })(),
+    (() => { const c = el('div', { class: 'cal' }, ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => el('div', { class: 'dow' }, d)), cells); resaltarFamilia(c);
+      new ResizeObserver(() => enlacesLinkedIn(c)).observe(c); return c; })(),
     el('div', { class: 'agenda' }, agenda.length ? agenda : el('p', { class: 'muted' }, 'Nada este mes.')),
     showPub ? el('div', { class: 'tray' }, el('h2', {}, `Sin fecha de publicación (${none.length})`), el('div', { class: 'list' }, none.map((p) => el('button', { type: 'button', class: 'ev pub wrap', style: `--c:${col(p.format)}`, onclick: () => openPiece(p) }, redTag(p), el('span', { class: 'evl' }, el('b', {}, p.status), ' ', p.title))))) : '');
 }
@@ -413,7 +448,6 @@ function cadenas() {
     const tiene = (f) => hijas.some((h) => h.format === f);
     for (const h of hijas) nodos.push(flecha(), tarjeta(h));
     if (m.format === 'Post LinkedIn' && !PUBLICADA(m)) {
-      if (!tiene('Correo')) nodos.push(flecha(), falta('Falta el correo del artículo', 'Se crea solo al aprobar el post'));
       if (!tiene('Vídeo LinkedIn')) nodos.push(flecha(), falta('Falta el microvídeo', 'Se crea solo al aprobar el post'));
     }
     if (m.format === 'Vídeo largo') {
@@ -424,7 +458,7 @@ function cadenas() {
     filas.push(el('div', { class: 'cadrow', style: `--fh:${f.hue}` }, el('div', { class: 'cadcode' }, el('span', { class: 'fam big', style: `--fh:${f.hue}` }, f.code)), el('div', { class: 'cadchain' }, nodos)));
   }
   return el('div', { class: 'cadenas' },
-    el('p', { class: 'muted note' }, 'Cada post y cada vídeo con lo que sale de él. El código (L = post de LinkedIn, V = vídeo de YouTube) y su color se repiten en el calendario, así se ve qué correo anuncia qué. Desde hace 2 semanas en adelante.'),
+    el('p', { class: 'muted note' }, 'Cada post y cada vídeo con lo que sale de él. El código (L = post de LinkedIn, V = vídeo de YouTube) y su color se repiten en el calendario. Cada post de LinkedIn lleva su microvídeo (sin correo); cada vídeo de YouTube, su correo y sus shorts. Desde hace 2 semanas en adelante.'),
     filas.length ? filas : el('p', { class: 'muted' }, 'No hay posts ni vídeos con fecha con estos filtros.'));
 }
 
