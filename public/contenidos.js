@@ -497,6 +497,8 @@ function ideas() {
 }
 
 // ───────── Ficha de una pieza (crear y editar) ─────────
+// Último «Tarea realizada» o «Publicado» de cada pieza, para poder deshacerlo desde la ficha.
+const DESHACER = new Map();
 function openPiece(p) {
   const isNew = !p;
   const v = p ? { ...p } : { status: 'Idea', format: st.formato || '', channel: st.canal || '', series: st.serie || '' };
@@ -553,6 +555,38 @@ function openPiece(p) {
       d.close(); draw();
     } catch (er) { err.textContent = er.message; }
   };
+  // Lo que se ha tocado en la ficha y aún no se ha guardado (para no perderlo al marcar algo como hecho).
+  const cambios = () => {
+    const c = {};
+    for (const [k, i] of Object.entries(f)) if (String(i.value ?? '') !== String(p[k] ?? '')) c[k] = i.value;
+    const r = retention.value === '' ? null : Number(retention.value) / 100;
+    if (String(r ?? '') !== String(p.retention ?? '')) c.retention = r;
+    return c;
+  };
+  const marcar = async (status, msg, antes) => {
+    const body = { ...cambios(), status };
+    d.close();
+    if (!(await patch(p, body, msg))) return;
+    if (antes) DESHACER.set(p.id, antes); else DESHACER.delete(p.id);
+    openPiece(byId(p.id) || p);
+  };
+  const hechos = () => {
+    if (isNew) return '';
+    const next = siguiente(p), pub = PUBLICADA(p), deshacer = DESHACER.get(p.id);
+    const tarea = p.my_task && ABIERTA(p) && next && !pub;
+    const fechaT = p.task_on ? (p.task_on > today() ? `para el ${fmtDay(p.task_on)}, se puede adelantar` : p.task_on === today() ? 'para hoy' : `atrasada desde el ${fmtDay(p.task_on)}`) : '';
+    const sw = el('input', { type: 'checkbox', role: 'switch', checked: pub, 'aria-label': 'Publicado' });
+    sw.addEventListener('change', () => (sw.checked
+      ? marcar('Publicado', `«${p.title.slice(0, 50)}» marcada como publicada`, p.status)
+      : marcar(deshacer && deshacer !== 'Publicado' ? deshacer : 'Programado', `«${p.title.slice(0, 50)}» ya no cuenta como publicada`, null)));
+    return el('div', { class: 'hechos' },
+      tarea ? el('div', { class: `hecho-t acc-${accion(p.my_task)}` },
+        el('div', { class: 'grow' }, el('div', { class: 'hecho-k' }, 'Tarea'), el('b', {}, p.my_task), fechaT ? el('span', { class: 'muted' }, ` · ${fechaT}`) : ''),
+        el('button', { type: 'button', class: 'btn', title: `Pasa la pieza de «${p.status}» a «${next}» y le pone la tarea siguiente`, onclick: () => marcar(next, `Hecho: «${p.my_task}». La pieza pasa a «${next}».`, p.status) }, '✓ Tarea realizada'))
+        : el('div', { class: 'hecho-t vacia' }, el('div', { class: 'grow muted' }, pub ? 'Publicada: ya no quedan tareas.' : p.status === 'Programado' ? 'Programada: ya no quedan tareas; solo falta que salga.' : p.status === 'Idea' ? 'Es una idea: apruébala para que empiecen las tareas.' : 'Sin tarea pendiente.')),
+      el('label', { class: `hecho-pub${pub ? ' on' : ''}` }, sw, el('span', {}, el('b', {}, 'Publicado'), el('span', { class: 'muted' }, pub ? ' · ya ha salido' : ' · actívalo cuando haya salido'))),
+      deshacer && deshacer !== p.status ? el('button', { type: 'button', class: 'linkish hecho-undo', onclick: () => marcar(deshacer, `Deshecho: vuelve a «${deshacer}»`, null) }, `↶ Deshacer (volver a «${deshacer}»)`) : '');
+  };
   const archive = async () => {
     if (!(await askConfirm({ title: 'Archivar la pieza', text: `«${p.title}» deja de verse aquí${p.notion_id ? ' y se manda a la papelera de Notion' : ''}. Se puede recuperar desde la papelera de Notion.`, ok: 'Archivar', danger: true }))) return;
     try { await api('DELETE', `/api/contenidos/piezas/${p.id}`); piezas = piezas.filter((x) => x.id !== p.id); piezas.forEach((x) => { if (x.parent_id === p.id) x.parent_id = null; }); d.close(); draw(); toast('Pieza archivada'); }
@@ -563,6 +597,7 @@ function openPiece(p) {
     el('div', { class: 'row' }, el('h2', { class: 'grow' }, isNew ? 'Nueva pieza' : 'Ficha de la pieza'),
       p?.notion_id ? el('a', { class: 'btn ghost small', href: NOTION(p.notion_id), target: '_blank', rel: 'noopener' }, icon('abrir'), 'Notion') : '',
       el('button', { type: 'button', class: 'btn ghost small', 'aria-label': 'Cerrar', onclick: () => d.close() }, '✕')),
+    hechos(),
     el('div', { class: 'pgrid' },
       field('title', 'Qué vamos a hacer', inp('title', 'text', { required: true, 'data-autofocus': '', placeholder: 'Por ejemplo: post sobre los presupuestos que se quedan en el cajón' }), true),
       field('status', 'Estado', sel('status', meta.estados, null)),

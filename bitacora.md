@@ -218,3 +218,13 @@ YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado 
 - Calendario: icono de LinkedIn de verdad en cada pieza de LinkedIn y flecha azul LinkedIn fija de cada post a su
   microvídeo (si los dos caen en el mes). Al resaltar una familia, las azules se apagan. En el móvil (agenda) no hay flechas.
 - Probado en Chromium (1360 y 390). 143 pruebas bien.
+
+## 2026-12-01 · Ficha: «Tarea realizada» y «Publicado»
+
+- Arriba de cada ficha, la tarea que toca con su fecha («para el 6 dic, se puede adelantar») y el botón
+  **✓ Tarea realizada**: pasa la pieza al estado siguiente y se pone sola la tarea que viene (por ejemplo, de «Cortar
+  el short» a «Programar el short»). Sirve para adelantar trabajo antes de la fecha.
+- Interruptor **Publicado**: activado, la pieza pasa a Publicado y se le quita la tarea; desactivado, vuelve al estado
+  que tenía (o a Programado). Debajo, «↶ Deshacer» para volver atrás el último cambio hecho así.
+- Si había cambios sin guardar en la ficha, se guardan junto con el cambio de estado.
+- Revisión de publicadas: solo quedaba sin marcar el post de hoy (1-dic, programado); lo marcarán Zernio y Funnels.
