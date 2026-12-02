@@ -228,3 +228,10 @@ YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado 
   que tenía (o a Programado). Debajo, «↶ Deshacer» para volver atrás el último cambio hecho así.
 - Si había cambios sin guardar en la ficha, se guardan junto con el cambio de estado.
 - Revisión de publicadas: solo quedaba sin marcar el post de hoy (1-dic, programado); lo marcarán Zernio y Funnels.
+
+## 2-dic-2026 · Flechas de LinkedIn solo con el ratón encima
+
+- Pascual: «te has dejado algunas flechas activadas en algunos de los recorridos». Eran las flechas azules fijas de cada post de
+  LinkedIn a su microvídeo (las del camino de familia ya se quitaban al salir). Ahora están ocultas y salen, en azul LinkedIn,
+  solo al pasar el ratón por una pieza de ese recorrido, junto con su camino. `public/contenidos.js` (liOn en resaltarFamilia,
+  data-fam en cada flecha) y `public/marketing.css`. Probado en la interfaz de prueba: 0 flechas quieto, 1 encima, 0 al salir.

@@ -475,7 +475,8 @@ table.stat td.heat { background: hsl(var(--h) 72% 46% / .17); color: hsl(var(--h
 .li-enlaces { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: visible; }
 .li-enlaces path:not(.punta) { fill: none; stroke-width: 2; stroke-linecap: round; }
 .li-enlaces .hecho { opacity: .4; }
-.cal.fam-focus .li-enlaces { opacity: .15; transition: opacity .12s; }
+.li-enlaces g { display: none; }   /* 2-dic-2026: solo con el recorrido enfocado (ratón encima) */
+.li-enlaces g.on { display: inline; }
 /* Ficha: «Tarea realizada» y «Publicado» arriba del todo */
 .hechos { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; align-items: stretch; margin: 4px 0 14px; }
 .hecho-t { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--a, var(--line)) 40%, var(--line));

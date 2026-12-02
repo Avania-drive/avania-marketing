@@ -267,7 +267,8 @@ function flechaCurva(a, b, color, retraso = null) {
     if (retraso != null) punta.style.animationDelay = `${retraso + 380}ms`;
     return [path, punta];
 }
-// Flechas azules fijas de cada post de LinkedIn a su microvídeo (los dos tienen que verse en el mes).
+// Flechas azules de cada post de LinkedIn a su microvídeo (los dos tienen que verse en el mes). Desde el 2-dic-2026 (Pascual: «te has
+// dejado flechas activadas») no están siempre a la vista: salen solo al pasar el ratón por una pieza de ese recorrido, como el camino.
 // Se redibujan cuando cambia el tamaño del calendario; en el móvil (agenda) el calendario no se ve y no se dibuja nada.
 const LI_AZUL = '#0a66c2';
 function enlacesLinkedIn(cont) {
@@ -281,13 +282,16 @@ function enlacesLinkedIn(cont) {
     if (!post) continue;
     const g = document.createElementNS(SVGNS, 'g');
     if (v.dataset.hecho && post.dataset.hecho) g.setAttribute('class', 'hecho');
+    g.dataset.fam = post.dataset.fam || v.dataset.fam || '';
+    if (g.dataset.fam && g.dataset.fam === cont.dataset.focus) g.classList.add('on');
     g.append(...flechaCurva(caja(post), caja(v), LI_AZUL));
     svg.append(g);
   }
   if (svg.childNodes.length) cont.prepend(svg);
 }
 const resaltarFamilia = (cont) => {
-  const apagar = () => { cont.dataset.focus = ''; cont.classList.remove('fam-focus'); cont.querySelectorAll('.fam-on').forEach((x) => x.classList.remove('fam-on')); dibujarCamino(cont, ''); };
+  const liOn = (k) => cont.querySelectorAll('.li-enlaces g').forEach((g) => g.classList.toggle('on', Boolean(k) && g.dataset.fam === k));
+  const apagar = () => { cont.dataset.focus = ''; cont.classList.remove('fam-focus'); cont.querySelectorAll('.fam-on').forEach((x) => x.classList.remove('fam-on')); liOn(''); dibujarCamino(cont, ''); };
   cont.addEventListener('mouseover', (e) => {
     const k = e.target.closest('[data-fam]')?.dataset.fam;
     if (!k) { if (cont.dataset.focus && !e.target.closest('.day')) apagar(); return; }
@@ -295,6 +299,7 @@ const resaltarFamilia = (cont) => {
     cont.dataset.focus = k;
     cont.classList.add('fam-focus');
     cont.querySelectorAll('[data-fam]').forEach((x) => x.classList.toggle('fam-on', x.dataset.fam === k));
+    liOn(k);
     dibujarCamino(cont, k);
   });
   cont.addEventListener('mouseleave', apagar);
