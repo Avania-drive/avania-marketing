@@ -235,3 +235,20 @@ YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado 
   LinkedIn a su microvídeo (las del camino de familia ya se quitaban al salir). Ahora están ocultas y salen, en azul LinkedIn,
   solo al pasar el ratón por una pieza de ese recorrido, junto con su camino. `public/contenidos.js` (liOn en resaltarFamilia,
   data-fam en cada flecha) y `public/marketing.css`. Probado en la interfaz de prueba: 0 flechas quieto, 1 encima, 0 al salir.
+
+## 2-dic-2026 · Contenidos, fase 1: calendario por canal y ficha por pasos
+
+- Pascual: calendario súper sencillo con las tareas de cada día por canal y acción; lo principal, la ficha que se despliega, lo
+  más esquemática posible; los shorts siguen (en YouTube).
+- **Calendario**: solapas Todos · YouTube · Instagram · LinkedIn · Correo (con el recuento del mes). En cada día, una línea por
+  cosa: icono del canal, la acción (Guion, Grabar, Editar, Programar, Resultados…) o «Sale» / «✓ Publicado», y el nombre de la
+  pieza. Sin leyendas ni flechas. En el móvil, lista por días. Las piezas sin fecha, abajo y plegadas.
+- **Ficha**: canal, formato, fecha y título; los pasos en fila (✓ hechos, el actual resaltado); debajo, solo lo que pide ese
+  paso y «Avanzar → siguiente» / «← Atrás» / «Guardar». Pasos por formato (vídeo largo, reel y microvídeo: Aprobar, Guion,
+  Grabar, Editar, Programar, Publicar, Resultados; short: Cortar…; post de LinkedIn: Escribir, Revisar y programar…; correo:
+  Redactar, Programar en Funnels, Enviado…). Guion obligatorio para pasar a grabar; texto para posts y correos; resultado para
+  cerrar. Al avanzar, la tarea pasa a la automática del paso. «Todos los datos de la pieza →» abre la ficha completa de antes
+  (también para crear piezas).
+- `sql/007_guion.sql` (pieces.script, solo aquí) aplicado; `src/pieces.js`, `src/index.js`; `src/flujo.js`: tarea «Medir los
+  resultados» a los 7 días de publicar. Probado en la interfaz de prueba (escritorio y móvil); 143 pruebas bien.
+- Siguientes: fase 2 (generar con Claude), fase 3 (correo a los 3 días con el enlace y envío a AVANIA Funnels), fase 4 (resultados).

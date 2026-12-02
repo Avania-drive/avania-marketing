@@ -15,7 +15,7 @@ export const MAP = {
 // Métricas que no están en Notion (solo aquí): las del panel de Estadísticas.
 export const EXTRA_METRICS = ['impressions', 'reactions', 'comments', 'shares', 'clicks', 'watch_minutes'];
 export const METRICS = ['views', 'interactions', 'contacts', 'retention', ...EXTRA_METRICS];
-export const FIELDS = [...Object.keys(MAP), ...EXTRA_METRICS, 'parent_id'];
+export const FIELDS = [...Object.keys(MAP), ...EXTRA_METRICS, 'parent_id', 'script'];   // script: el guion (solo aquí, sql/007)
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const fail = (msg) => Object.assign(new Error(msg), { status: 400 });
@@ -48,6 +48,7 @@ export function cleanPiece(body, { partial = true, canales = [], series = [] } =
   set('task_on', (v) => day(v, 'Fecha de la tarea'));
   set('my_task', (v) => txt(v, 2000));
   set('copy', (v) => txt(v, 20000));
+  set('script', (v) => txt(v, 60000));
   set('result_notes', (v) => txt(v, 20000));
   set('published_url', (v) => url(v, 'Enlace publicado'));
   set('drive_url', (v) => url(v, 'Archivo'));

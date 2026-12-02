@@ -28,6 +28,8 @@ const REGLAS = {
   Correo: { Aprobada: T('Escribir el correo (teaser, sin spoiler)', -4), Guion: T('Dejar el correo programado en AVANIA Funnels', -1), Grabado: T('Dejar el correo programado en AVANIA Funnels', -1), Editado: T('Dejar el correo programado en AVANIA Funnels', -1) },
 };
 const GENERAL = { Aprobada: T('Escribir el texto', -7), Guion: T('Revisar y programar', -2), Grabado: T('Editar', -3), Editado: T('Programar', -1) };
+// Una semana después de publicar: medir los primeros resultados (2-dic-2026). Al rellenarlos la pieza pasa a «Revisado».
+for (const r of [...Object.values(REGLAS), GENERAL]) r.Publicado = T('Medir los resultados', 7);
 
 export const addDays = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 // El día de la semana pedido (1 = lunes … 7 = domingo) dentro de la misma semana (de lunes a domingo).

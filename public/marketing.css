@@ -494,3 +494,44 @@ table.stat td.heat { background: hsl(var(--h) 72% 46% / .17); color: hsl(var(--h
 .hecho-pub input[role="switch"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .hecho-undo { grid-column: 1 / -1; justify-self: start; font-size: 13px; }
 @media (max-width: 640px) { .hechos { grid-template-columns: 1fr; } .hecho-t { flex-wrap: wrap; } .hecho-t .btn { width: 100%; } .hecho-pub { white-space: normal; } }
+/* ───────── Calendario sencillo por canal y ficha esquemática (2-dic-2026) ───────── */
+.chtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; }
+.chtab { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+.chtab small { color: var(--muted); font-size: 12px; font-weight: 600; }
+.chtab.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; } .chtab.on small { color: #fff; opacity: .85; }
+.chico { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 4px; font-style: normal; font-size: 9px; font-weight: 800; color: #fff; line-height: 1; }
+.ch-yt { background: #e4572e; } .ch-ig { background: #c13584; } .ch-li { background: #0a66c2; } .ch-mail { background: #0f766e; } .ch-otro { background: #8a8a8a; }
+.cgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cday { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; min-height: 96px; padding: 5px; min-width: 0; }
+.cday.out { opacity: .45; } .cday.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.cday .n { font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+.cl { display: flex; align-items: center; gap: 5px; width: 100%; text-align: left; font: inherit; font-size: 12px; line-height: 1.3; color: var(--ink); background: var(--bg); border: 1px solid transparent; border-radius: 6px; padding: 3px 5px; margin-bottom: 3px; cursor: pointer; min-width: 0; }
+.cl:hover, .cl:focus-visible { border-color: var(--accent); }
+.cl b { font-weight: 700; white-space: nowrap; flex: 0 0 auto; max-width: 72%; overflow: hidden; text-overflow: ellipsis; }
+.cl span { flex: 1 1 0; }
+.cl span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cl-sale { background: transparent; border-color: var(--line); border-style: dashed; }
+.cl-sale.done { opacity: .45; border-style: solid; }
+.cl.late b { color: #d92d20; }
+.calsimple .tray { margin-top: 14px; } .calsimple .tray summary { cursor: pointer; font-weight: 600; } .calsimple .tray .list { display: grid; gap: 4px; margin-top: 8px; max-width: 560px; }
+.calsimple .agenda .cl { font-size: 13.5px; padding: 6px 8px; }
+@media (max-width: 600px) { .cgrid { display: none; } .calsimple .agenda { display: block; } .chtab { padding: 5px 10px; font-size: 13px; } }
+.fx { max-width: 760px; display: grid; gap: 14px; }
+.fxhead { display: flex; align-items: flex-start; gap: 10px; } .fxhead .chico { width: 26px; height: 26px; font-size: 13px; border-radius: 7px; margin-top: 2px; }
+.fxhead h2 { margin: 2px 0 0; font-size: 19px; line-height: 1.25; } .fxsub { font-size: 12.5px; }
+.fxsteps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; counter-reset: none; }
+.fxsteps li { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 6px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.fxsteps li span { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--line); color: var(--ink); font-size: 11px; font-weight: 700; }
+.fxsteps li.ok { color: var(--ink); } .fxsteps li.ok span { background: #12b76a; color: #fff; }
+.fxsteps li.now { border-color: var(--accent); color: var(--accent); font-weight: 700; background: color-mix(in srgb, var(--accent) 8%, var(--panel)); } .fxsteps li.now span { background: var(--accent); color: #fff; }
+.fxnow { border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; background: var(--panel); }
+.fxnow.done { border-color: var(--line); }
+.fxnowh { font-size: 15px; } .fxnowh .late { color: #d92d20; font-weight: 600; }
+.fxf { display: grid; gap: 4px; } .fxf label { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.fxf textarea, .fxf input, .fxf select { font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--bg); color: var(--ink); width: 100%; box-sizing: border-box; }
+.fxgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .fxgrid .fxf:last-child { grid-column: 1 / -1; }
+.fxbtns .btn { white-space: nowrap; }
+.fxbox { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; } .fxbox summary { cursor: pointer; font-weight: 600; font-size: 13.5px; } .fxbox .cl { margin-top: 6px; }
+.fxpre { white-space: pre-wrap; font: inherit; font-size: 13.5px; margin: 8px 0 0; max-height: 280px; overflow: auto; }
+.fxfoot { justify-content: flex-end; } .linkish { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; font-size: 13.5px; padding: 0; }
+@media (max-width: 600px) { .fxgrid { grid-template-columns: 1fr 1fr; } .fxsteps li { font-size: 12px; padding: 4px 8px 4px 5px; } }

@@ -88,7 +88,7 @@ app.get('/api/apps', ...staff, wrap(async (_req, res) => {
 // ───────── Contenidos ─────────
 const PIECE_COLS = `p.id, p.notion_id, p.title, p.status, p.format, p.channel, p.series, p.publish_on, p.my_task, p.task_on, p.published_url, p.drive_url,
   p.copy, p.result, p.views, p.interactions, p.contacts, p.retention, p.result_notes, p.parent_id, p.notion_pending, p.updated_at,
-  p.impressions, p.reactions, p.comments, p.shares, p.clicks, p.watch_minutes, p.stats_at, p.stats_source, p.created_at`;
+  p.impressions, p.reactions, p.comments, p.shares, p.clicks, p.watch_minutes, p.stats_at, p.stats_source, p.created_at, p.script`;   // script: guion (sql/007)
 const getPiece = async (id) => (await q(`select ${PIECE_COLS} from pieces p where p.id = $1 and not p.archived`, [id])).rows[0];
 const log = (pieceId, userId, what) => q('insert into piece_log (piece_id, user_id, what) values ($1,$2,$3)', [pieceId, userId, what]);
 const LABEL = { title: 'título', status: 'estado', format: 'formato', channel: 'canal', series: 'serie', publish_on: 'fecha de publicación', my_task: 'tarea', task_on: 'fecha de la tarea', published_url: 'enlace publicado', drive_url: 'archivo', copy: 'copy', result: 'resultado', views: 'vistas', interactions: 'interacciones', contacts: 'contactos', retention: 'retención', result_notes: 'notas de resultado', parent_id: 'pieza madre', impressions: 'impresiones', reactions: 'reacciones', comments: 'comentarios', shares: 'compartidos', clicks: 'clics', watch_minutes: 'minutos vistos' };
