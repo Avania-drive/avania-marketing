@@ -152,6 +152,7 @@ ok('añadir serie', r.s === 201);
 
 console.log('Estadísticas');
 ok('Estadísticas en la portada', (await ana.call('GET', '/api/apps')).j.apps.some((x) => x.slug === 'estadisticas'));
+ok('Avania Reply en la portada con su enlace', (await ana.call('GET', '/api/apps')).j.apps.some((x) => x.slug === 'reply' && x.url === 'https://reply.goavania.com'));
 const pub = (await ana.call('GET', '/api/contenidos/piezas')).j.piezas.find((p) => p.status === 'Publicado');
 r = await ana.call('PATCH', `/api/contenidos/piezas/${pub.id}`, { impressions: 1500, reactions: 40, comments: 6, shares: 3, clicks: 12 });
 ok('anotar métricas', r.s === 200 && Number(r.j.pieza.impressions) === 1500 && r.j.pieza.stats_source === 'manual' && r.j.pieza.stats_at);

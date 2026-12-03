@@ -252,3 +252,11 @@ YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado 
 - `sql/007_guion.sql` (pieces.script, solo aquí) aplicado; `src/pieces.js`, `src/index.js`; `src/flujo.js`: tarea «Medir los
   resultados» a los 7 días de publicar. Probado en la interfaz de prueba (escritorio y móvil); 143 pruebas bien.
 - Siguientes: fase 2 (generar con Claude), fase 3 (correo a los 3 días con el enlace y envío a AVANIA Funnels), fase 4 (resultados).
+
+## 3-dic-2026 — Avania Reply en el panel
+
+- Nueva aplicación **Avania Reply** (reply.goavania.com) en Inicio (ficha) y en el menú (Aplicaciones), con icono de
+  bocadillo con flecha de respuesta y una flechita ↗: al ser otra web, se abre en una pestaña nueva.
+- `sql/008_reply.sql` (aplicada en producción): la tabla `apps` admite un enlace propio (`url`); si lo tiene, la ficha
+  abre ese enlace. `/api/apps` devuelve `url`. Prueba nueva en `test/run.mjs` (144 bien).
+- Probado en la demo con Chromium (1360 y 390): ficha y menú con el enlace, sin desbordes; nombre entero en el menú.

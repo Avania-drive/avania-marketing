@@ -112,7 +112,9 @@ function shell() {
       el('div', { class: 'av-sub', 'data-of': 'contenidos' },
         link('#/contenidos/calendario', '', 'Calendario'), link('#/contenidos/cadenas', '', 'Cadenas'), link('#/contenidos/ideas', '', 'Ideas'), link('#/contenidos/tablero', '', 'Tablero'),
         link('#/contenidos/tareas', '', 'Tareas'), link('#/contenidos/correos', '', 'Correos')),
-      link('#/estadisticas', 'estadisticas', 'Estadísticas')),
+      link('#/estadisticas', 'estadisticas', 'Estadísticas'),
+      // Avania Reply es otra web (reply.goavania.com): se abre en una pestaña nueva.
+      el('a', { class: 'av-nav', href: 'https://reply.goavania.com', target: '_blank', rel: 'noopener', title: 'Abrir Avania Reply en una pestaña nueva' }, icon('reply'), el('span', {}, 'Avania Reply'), el('span', { class: 'ext', 'aria-hidden': 'true' }, '↗'))),
     el('span', { class: 'av-grow' }),
     el('div', { class: 'av-foot' },
       isAdmin() ? el('nav', { class: 'main-nav', 'aria-label': 'Administración' }, el('div', { class: 'av-cap' }, 'Administración'),
@@ -161,8 +163,8 @@ async function inicioView() {
     el('div', { class: 'pagehead' }, el('h1', {}, `${hora < 14 ? 'Buenos días' : hora < 21 ? 'Buenas tardes' : 'Buenas noches'}${me.name ? `, ${me.name.split(' ')[0]}` : ''}`)),
     el('p', { class: 'muted' }, 'Las aplicaciones de marketing de AVANIA, en un solo sitio.'),
     avisos,
-    el('div', { class: 'appgrid' }, apps.map((a) => el('a', { class: 'card appcard', href: a.slug === 'contenidos' ? '#/contenidos/calendario' : `#/${a.slug}` },
-      el('span', { class: 'appic' }, icon(a.slug)), el('b', {}, a.name), el('span', { class: 'muted' }, a.description))),
+    el('div', { class: 'appgrid' }, apps.map((a) => el('a', { class: 'card appcard', href: a.url || (a.slug === 'contenidos' ? '#/contenidos/calendario' : `#/${a.slug}`), ...(a.url && { target: '_blank', rel: 'noopener' }) },
+      el('span', { class: 'appic' }, icon(a.slug)), el('b', {}, a.name, a.url ? el('span', { class: 'ext', 'aria-hidden': 'true' }, ' ↗') : ''), el('span', { class: 'muted' }, a.description))),
     el('div', { class: 'card appcard soon', 'aria-disabled': 'true' }, el('span', { class: 'appic' }, icon('mas')), el('b', {}, 'Próximas aplicaciones'), el('span', { class: 'muted' }, 'Aquí irán apareciendo las siguientes.'))),
   ];
 }

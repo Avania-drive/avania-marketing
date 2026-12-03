@@ -82,7 +82,7 @@ app.put('/api/me/prefs', ...staff, wrap(async (req, res) => {
 
 // ───────── Aplicaciones del panel ─────────
 app.get('/api/apps', ...staff, wrap(async (_req, res) => {
-  res.json({ apps: (await q('select slug, name, description from apps where active order by position, name')).rows });
+  res.json({ apps: (await q('select slug, name, description, url from apps where active order by position, name')).rows });
 }));
 
 // ───────── Contenidos ─────────
