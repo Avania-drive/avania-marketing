@@ -114,7 +114,7 @@ function shell() {
         link('#/contenidos/tareas', '', 'Tareas'), link('#/contenidos/correos', '', 'Correos')),
       link('#/estadisticas', 'estadisticas', 'Estadísticas'),
       // Avania Reply es otra web (reply.goavania.com): se abre en una pestaña nueva.
-      el('a', { class: 'av-nav', href: 'https://reply.goavania.com', target: '_blank', rel: 'noopener', title: 'Abrir Avania Reply en una pestaña nueva' }, icon('reply'), el('span', {}, 'Avania Reply'), el('span', { class: 'ext', 'aria-hidden': 'true' }, '↗'))),
+      el('a', { class: 'av-nav', href: 'https://reply.goavania.com/dashboard', target: '_blank', rel: 'noopener', title: 'Abrir Avania Reply en una pestaña nueva' }, icon('reply'), el('span', {}, 'Avania Reply'), el('span', { class: 'ext', 'aria-hidden': 'true' }, '↗'))),
     el('span', { class: 'av-grow' }),
     el('div', { class: 'av-foot' },
       isAdmin() ? el('nav', { class: 'main-nav', 'aria-label': 'Administración' }, el('div', { class: 'av-cap' }, 'Administración'),

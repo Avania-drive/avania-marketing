@@ -260,3 +260,6 @@ YouTube los jueves, estados Idea → Aprobada → Guion → Grabado → Editado 
 - `sql/008_reply.sql` (aplicada en producción): la tabla `apps` admite un enlace propio (`url`); si lo tiene, la ficha
   abre ese enlace. `/api/apps` devuelve `url`. Prueba nueva en `test/run.mjs` (144 bien).
 - Probado en la demo con Chromium (1360 y 390): ficha y menú con el enlace, sin desbordes; nombre entero en el menú.
+- Corrección: la ficha y el menú abrían la portada promocional en inglés del proyecto original y parecía que no iban
+  a Avania Reply. Ahora llevan a `https://reply.goavania.com/dashboard` (panel; sin sesión, pantalla de acceso).
+  `sql/009_reply_panel.sql` aplicada en producción. 144 pruebas bien.
